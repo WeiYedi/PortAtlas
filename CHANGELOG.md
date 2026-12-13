@@ -2,6 +2,31 @@
 
 All notable changes to this project are documented here.
 
+## [1.3.0](docs/release-1.3.0.md) - 2026-12-13
+
+### Changed
+
+- Redesigned the observation area into a unified header, threshold panel, signal section and summary stack
+  that adapts cleanly from wide desktop layouts to narrow screens.
+- Moved the history-folder action into the local port history card and aligned its title, count, status,
+  path and action with the surrounding interface.
+- Increased the default sampling interval from 2.5 to 5 seconds and extended short-interval snapshot reuse.
+- Stopping the service through the control script now requests a graceful save before any forced fallback,
+  preserving local port history.
+
+### Performance
+
+- Reduced steady-state sampling from roughly 170 ms to about 57 ms on the reference workstation.
+- Removed complete port-detail construction and serialization from every snapshot; details now load on demand.
+- Precomputed port-range lookup, cached normalized application-history keys and streamlined alert selection.
+- Reduced a typical snapshot response from roughly 16 KB to about 8 KB.
+
+### Fixed
+
+- Restored normal page-wheel scrolling while the pointer is over the observation sidebar.
+- Prevented the threshold controls from wrapping into the signal column at intermediate viewport widths.
+- Kept the local history title and count on one visual line and gave long paths a dedicated labeled block.
+
 ## [1.2.0](docs/release-1.2.0.md) - 2026-12-13
 
 ### Added

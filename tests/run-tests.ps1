@@ -628,6 +628,15 @@ if (-not [string]::IsNullOrWhiteSpace($BaseUrl)) {
     Assert-True ($snapshot.buckets.Count -eq 12) 'Live snapshot must contain 12 port ranges'
     Assert-True ($snapshot.buckets[0].Start -eq 0 -and $snapshot.buckets[-1].End -eq 65535) 'Live ranges do not cover the full port space'
     Assert-True ($null -ne $snapshot.summary.portProfile) 'Live snapshot is missing its platform profile'
+    Assert-True ($snapshot.sampleIntervalSeconds -eq 5) 'Live sampling interval should be five seconds'
+    Assert-True (@($snapshot.buckets[0].Ports).Count -eq 0) 'Live snapshot should not eagerly include port details'
+    $bucketDetail = Invoke-RestMethod `
+        -Uri ($BaseUrl.TrimEnd('/') + '/api/bucket?id=1') `
+        -Method Post `
+        -TimeoutSec 30
+    Assert-True (
+        $bucketDetail.ok -and $bucketDetail.bucketId -eq 1 -and $null -ne $bucketDetail.ports
+    ) 'On-demand bucket detail request failed'
     $expectedHistoryFolder = [IO.Path]::GetFullPath((Join-Path $projectRoot 'runtime-data'))
     Assert-True (
         [IO.Path]::GetFullPath([string]$snapshot.summary.historyFolder) -eq $expectedHistoryFolder

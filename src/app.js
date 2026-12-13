@@ -1,4 +1,4 @@
-const POLL_INTERVAL_MS = 2500;
+const POLL_INTERVAL_MS = 5000;
 const BUCKET_COUNT = 12;
 if (new URLSearchParams(window.location.search).has('demo')) {
   window.history.replaceState(null, '', window.location.pathname);
@@ -15,6 +15,7 @@ const translations = {
     establishedConnections: '已建立连接',
     newConnectionRate: '新连接频率',
     signals: '观察信号',
+    observationKicker: '本机规则筛选 · 实时状态',
     filteredSignals: '经规则筛选',
     portRanges: '十二个固定端口区段',
     listening: '监听',
@@ -38,11 +39,12 @@ const translations = {
     thresholdSwitchFailed: '阈值切换失败，请稍后重试。',
     historyLabel: '本地端口历史',
     historyLoading: '正在读取记录状态',
-    historyEnabled: '正在记录应用与监听端口的使用历史',
+    historyEnabled: '正在记录应用与端口使用历史',
     historyDisabled: '已停止记录，现有文件不会继续更新',
     historyPaused: '观察已暂停，端口历史保持不变',
     historyCleared: '观察已清除，端口历史为空',
     historyOpenFolder: '打开记录目录',
+    historyPathLabel: '记录文件',
     historyApplications: '{apps} 个应用 · {ports} 个端口记录',
     historyRevealFailed: '无法打开端口历史目录。',
     filterRules: '观察信号如何筛选',
@@ -118,6 +120,8 @@ const translations = {
     activePortsCount: '{count} 个活动端口',
     signalCount: '{count} 个观察信号',
     scrollHint: '端口按编号升序排列，本区段共 {count} 项；可上下滚动查看全部。',
+    loadingPortDetails: '正在读取此区段的端口明细…',
+    portDetailLoadFailed: '端口明细读取失败，请关闭后重试。',
     activeEndpointsMetric: '活动端点',
     occupiedPortsMetric: '占用端口',
     tcpListeningMetric: 'TCP 监听',
@@ -196,6 +200,7 @@ const translations = {
     establishedConnections: 'Established',
     newConnectionRate: 'New connections',
     signals: 'Watch signals',
+    observationKicker: 'Local rule filtering · live state',
     filteredSignals: 'Rule-filtered',
     portRanges: 'Twelve fixed port ranges',
     listening: 'Listening',
@@ -219,11 +224,12 @@ const translations = {
     thresholdSwitchFailed: 'Could not change the threshold. Try again.',
     historyLabel: 'Local port history',
     historyLoading: 'Reading recording status',
-    historyEnabled: 'Recording application and listening-port usage',
+    historyEnabled: 'Recording application-port history',
     historyDisabled: 'Recording stopped; the existing file will not be updated',
     historyPaused: 'Observation paused; port history is unchanged',
     historyCleared: 'Observation cleared; port history is empty',
     historyOpenFolder: 'Open folder',
+    historyPathLabel: 'History file',
     historyApplications: '{apps} applications · {ports} port records',
     historyRevealFailed: 'Could not open the port-history folder.',
     filterRules: 'How watch signals are filtered',
@@ -299,6 +305,8 @@ const translations = {
     activePortsCount: '{count} active ports',
     signalCount: '{count} watch signals',
     scrollHint: 'Ports are sorted by number. {count} items; scroll to view all.',
+    loadingPortDetails: 'Loading port details for this segment…',
+    portDetailLoadFailed: 'Could not load port details. Close and retry.',
     activeEndpointsMetric: 'Active endpoints',
     occupiedPortsMetric: 'Used ports',
     tcpListeningMetric: 'TCP listeners',
@@ -427,6 +435,8 @@ let snapshot = null;
 let monitorState = 'active';
 let timerId = null;
 let selectedBucketId = null;
+let selectedBucketDetail = null;
+let bucketDetailController = null;
 let selectedSignalId = null;
 let selectedExposureCategory = null;
 let requestInFlight = false;
@@ -1103,7 +1113,13 @@ function renderDetail() {
     return;
   }
 
-  const ports = (Array.isArray(bucket.Ports) ? bucket.Ports : [])
+  const detailLoaded = (
+    selectedBucketDetail &&
+    Number(selectedBucketDetail.bucketId) === Number(selectedBucketId)
+  );
+  const ports = (detailLoaded && Array.isArray(selectedBucketDetail.ports)
+    ? selectedBucketDetail.ports
+    : [])
     .slice()
     .sort((left, right) => Number(left.Port) - Number(right.Port));
   const previousScrollTop = elements.detailTableWrap.scrollTop;
@@ -1115,7 +1131,9 @@ function renderDetail() {
     t('activePortsCount', { count: formatNumber(ports.length) }),
     t('signalCount', { count: formatNumber(bucket.AlertCount) })
   ].join('  ·  ');
-  elements.detailHint.textContent = t('scrollHint', { count: formatNumber(ports.length) });
+  elements.detailHint.textContent = detailLoaded
+    ? t('scrollHint', { count: formatNumber(ports.length) })
+    : t('loadingPortDetails');
 
   elements.detailMetrics.replaceChildren(
     metricElement(t('activeEndpointsMetric'), formatNumber(bucket.EndpointCount)),
@@ -1133,7 +1151,7 @@ function renderDetail() {
   });
 
   elements.detailRows.replaceChildren();
-  elements.detailEmpty.hidden = ports.length > 0;
+  elements.detailEmpty.hidden = !detailLoaded || ports.length > 0;
 
   ports.forEach((port) => {
     const row = document.createElement('tr');
@@ -1428,6 +1446,9 @@ function renderSnapshot() {
   renderSignals();
   renderExposures();
   renderDetail();
+  if (selectedBucketId !== null && elements.detailDialog.open) {
+    refreshSelectedBucketDetail();
+  }
   if (snapshot && selectedExposureCategory) {
     renderExposureDialog(selectedExposureCategory);
   }
@@ -1442,12 +1463,57 @@ function renderSnapshot() {
   }
 }
 
+async function refreshSelectedBucketDetail() {
+  if (selectedBucketId === null || !snapshot) {
+    return;
+  }
+  const bucketId = Number(selectedBucketId);
+  bucketDetailController?.abort();
+  const controller = new AbortController();
+  bucketDetailController = controller;
+  try {
+    const response = await fetch(`/api/bucket?id=${bucketId}`, {
+      method: 'POST',
+      cache: 'no-store',
+      signal: controller.signal
+    });
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
+    }
+    const result = await response.json();
+    if (!result.ok) {
+      throw new Error(result.error || 'Bucket detail request failed');
+    }
+    if (Number(selectedBucketId) !== bucketId) {
+      return;
+    }
+    selectedBucketDetail = result;
+    renderDetail();
+  }
+  catch (error) {
+    if (error.name === 'AbortError') {
+      return;
+    }
+    console.error(error);
+    if (Number(selectedBucketId) === bucketId) {
+      elements.detailHint.textContent = t('portDetailLoadFailed');
+    }
+  }
+  finally {
+    if (bucketDetailController === controller) {
+      bucketDetailController = null;
+    }
+  }
+}
+
 function openBucket(bucketId) {
   selectedBucketId = Number(bucketId);
+  selectedBucketDetail = null;
   renderDetail();
   if (!elements.detailDialog.open) {
     elements.detailDialog.showModal();
   }
+  refreshSelectedBucketDetail();
 }
 
 function scheduleNextPoll(delay = POLL_INTERVAL_MS) {
@@ -1567,6 +1633,9 @@ async function pollSnapshot() {
 function clearObservationView() {
   snapshot = null;
   selectedBucketId = null;
+  selectedBucketDetail = null;
+  bucketDetailController?.abort();
+  bucketDetailController = null;
   selectedSignalId = null;
   selectedExposureCategory = null;
   if (elements.detailDialog.open) {
@@ -1737,6 +1806,9 @@ elements.detailDialog.addEventListener('click', (event) => {
 
 elements.detailDialog.addEventListener('close', () => {
   selectedBucketId = null;
+  selectedBucketDetail = null;
+  bucketDetailController?.abort();
+  bucketDetailController = null;
 });
 
 elements.signalClose.addEventListener('click', () => {

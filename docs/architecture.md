@@ -50,7 +50,7 @@ State, ProcessId, ProcessNameHint
 Sampling is request-driven. Browser sampling uses `POST /api/snapshot` so simple cross-site image requests
 cannot advance the baseline. Closing the page stops new samples; selecting Stop explicitly resets the
 observation baseline.
-Hidden pages stop polling. Requests that arrive within 750 ms of a completed sample reuse that snapshot,
+Hidden pages stop polling. Requests that arrive within 2 seconds of a completed sample reuse that snapshot,
 so multiple dashboard tabs do not advance the session baseline independently.
 
 The server aggregates all ports in one endpoint pass, resolves each PID once per snapshot, bounds process
@@ -71,6 +71,10 @@ significant new-application/new-port events.
 The absolute folder and file paths are derived from the current project root on every server start.
 Moving the project therefore moves the runtime data path with it. Clearing observation resets both the
 in-memory observer and the history file; resuming starts a new baseline.
+
+Snapshot responses contain segment summaries only. Detailed process and port rows are built on demand by
+`POST /api/bucket?id=<id>` while a detail dialog is open. This removes repeated detail construction and
+serialization from the normal five-second sample loop.
 
 ## Extending a platform
 

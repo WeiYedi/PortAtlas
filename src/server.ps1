@@ -36,6 +36,7 @@ $signalRules = Get-Content (Join-Path $configRoot 'signal-rules.json') -Raw -Enc
 $script:knownServices = Get-Content (Join-Path $configRoot 'known-services.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $script:appAliases = Get-Content (Join-Path $configRoot 'app-aliases.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $script:signalRules = $signalRules
+$script:portNoteCache = @{}
 $script:portProfile = Get-ConfigProperty -Object $portProfiles.profiles -Name $script:platformKey
 if ($null -eq $script:portProfile) {
     $script:portProfile = $portProfiles.profiles.generic
@@ -56,6 +57,12 @@ if (-not $script:observationPolicies.ContainsKey($script:observationThreshold)) 
     $script:observationThreshold = 'balanced'
 }
 $script:recallObservationPolicy = $script:observationPolicies.recall
+$script:systemProcessSet = [System.Collections.Generic.HashSet[string]]::new(
+    [StringComparer]::OrdinalIgnoreCase
+)
+foreach ($systemProcessName in @($script:ruleProfile.systemProcesses)) {
+    [void]$script:systemProcessSet.Add(([string]$systemProcessName).Trim())
+}
 
 function Get-RuleDefault {
     param(
@@ -149,7 +156,7 @@ using System.Runtime.InteropServices;
 namespace PortAtlasNative
 {
     [StructLayout(LayoutKind.Sequential)]
-    public struct NativePortConnection
+    public sealed class NativePortConnection
     {
         public string Protocol;
         public string LocalAddress;
@@ -158,6 +165,12 @@ namespace PortAtlasNative
         public int RemotePort;
         public string State;
         public int ProcessId;
+        public string ProcessNameHint = "";
+        public int BucketId = 0;
+        public int Port
+        {
+            get { return LocalPort; }
+        }
     }
 
     public static class NativePortReader
@@ -446,6 +459,8 @@ $script:historyDirty = $false
 $script:historyLastSavedAt = [DateTime]::MinValue
 $script:historyFilePresentAtLastCheck = $false
 $script:listenerNoveltyEvents = New-Object System.Collections.Generic.List[object]
+$script:shutdownRequested = $false
+$script:lastBucketSource = $null
 $script:bucketHistories = @{}
 $script:lastBucketAlerts = @{}
 $script:lastListenerAlerts = @{}
@@ -454,7 +469,7 @@ $script:lastSignalSignatures = @{}
 $script:sampleCount = 0
 $script:cachedSnapshotBody = $null
 $script:cachedSnapshotAt = [DateTime]::MinValue
-$script:snapshotReuseMilliseconds = 750
+$script:snapshotReuseMilliseconds = 2000
 $script:bucketDefinitions = @(
     $script:portProfile.ranges |
         Sort-Object { [int]$_.start } |
@@ -468,14 +483,19 @@ $script:bucketDefinitions = @(
         }
 )
 $script:bucketCount = $script:bucketDefinitions.Count
+$script:bucketForPort = [int[]]::new(65536)
+foreach ($definition in $script:bucketDefinitions) {
+    for ($bucketPort = $definition.Start; $bucketPort -le $definition.End; $bucketPort++) {
+        $script:bucketForPort[$bucketPort] = $definition.Id
+    }
+}
 
 function Get-BucketDefinition {
     param([int]$PortNumber)
 
-    foreach ($definition in $script:bucketDefinitions) {
-        if ($PortNumber -ge $definition.Start -and $PortNumber -le $definition.End) {
-            return $definition
-        }
+    if ($PortNumber -ge 0 -and $PortNumber -le 65535) {
+        $bucketId = $script:bucketForPort[$PortNumber]
+        return $script:bucketDefinitions[$bucketId - 1]
     }
     return $script:bucketDefinitions[$script:bucketDefinitions.Count - 1]
 }
@@ -488,20 +508,9 @@ function Get-NetstatConnections {
             $nativeRows = [PortAtlasNative.NativePortReader]::Read()
             $rows = New-Object System.Collections.Generic.List[object]
             foreach ($nativeRow in $nativeRows) {
-                if ($nativeRow.LocalPort -lt 0 -or $nativeRow.LocalPort -gt 65535) {
-                    continue
+                if ($nativeRow.LocalPort -ge 0 -and $nativeRow.LocalPort -le 65535) {
+                    $rows.Add($nativeRow)
                 }
-                $rows.Add([pscustomobject]@{
-                    Protocol = $nativeRow.Protocol
-                    LocalAddress = $nativeRow.LocalAddress
-                    Port = $nativeRow.LocalPort
-                    RemoteAddress = $nativeRow.RemoteAddress
-                    RemotePort = $nativeRow.RemotePort
-                    State = $nativeRow.State
-                    ProcessId = $nativeRow.ProcessId
-                    ProcessNameHint = ''
-                    BucketId = 0
-                })
             }
             return $rows.ToArray()
         }
@@ -637,6 +646,7 @@ function Resolve-ProcessInfo {
             FileDescription = ''
             CompanyName = ''
             ExecutablePath = ''
+            HistoryApplicationKey = "$($script:platformKey)|system|nopath"
         }
         $script:processInfoCache[$cacheKey] = @{
             Info = $systemInfo
@@ -657,6 +667,13 @@ function Resolve-ProcessInfo {
             FileDescription = 'Local port monitoring service'
             CompanyName = ''
             ExecutablePath = $script:serverPath
+            HistoryApplicationKey = PortAtlas.History\Get-ApplicationHistoryKey `
+                -PlatformName $script:platformKey `
+                -ProcessInfo ([pscustomobject]@{
+                    NormalizedProcessName = 'port-atlas'
+                    ProcessName = 'PowerShell'
+                    ExecutablePath = $script:serverPath
+                })
         }
         $script:processInfoCache[$cacheKey] = @{
             Info = $serverInfo
@@ -722,7 +739,11 @@ function Resolve-ProcessInfo {
         FileDescription = $description
         CompanyName = $companyName
         ExecutablePath = $executablePath
+        HistoryApplicationKey = ''
     }
+    $info.HistoryApplicationKey = PortAtlas.History\Get-ApplicationHistoryKey `
+        -PlatformName $script:platformKey `
+        -ProcessInfo $info
     $ttlSamples = if ($processFound) {
         $script:processCacheTtlSamples
     }
@@ -844,9 +865,12 @@ function Get-ListenerHistoryContext {
             -PortNumber $Listener.Port `
             -Protocol $Listener.Protocol
     }
-    $applicationKey = PortAtlas.History\Get-ApplicationHistoryKey `
-        -PlatformName $script:platformKey `
-        -ProcessInfo $ProcessInfo
+    $applicationKey = [string]$ProcessInfo.HistoryApplicationKey
+    if ([string]::IsNullOrWhiteSpace($applicationKey)) {
+        $applicationKey = PortAtlas.History\Get-ApplicationHistoryKey `
+            -PlatformName $script:platformKey `
+            -ProcessInfo $ProcessInfo
+    }
     $context = PortAtlas.History\Get-ApplicationPortHistoryContext `
         -History $script:applicationHistory `
         -ApplicationKey $applicationKey `
@@ -897,9 +921,12 @@ function Update-ApplicationHistory {
         if ($null -eq $processInfo) {
             continue
         }
-        $applicationKey = PortAtlas.History\Get-ApplicationHistoryKey `
-            -PlatformName $script:platformKey `
-            -ProcessInfo $processInfo
+        $applicationKey = [string]$processInfo.HistoryApplicationKey
+        if ([string]::IsNullOrWhiteSpace($applicationKey)) {
+            $applicationKey = PortAtlas.History\Get-ApplicationHistoryKey `
+                -PlatformName $script:platformKey `
+                -ProcessInfo $processInfo
+        }
         if (PortAtlas.History\Add-ApplicationPortObservation `
             -History $script:applicationHistory `
             -ApplicationKey $applicationKey `
@@ -924,7 +951,90 @@ function Update-ApplicationHistory {
 
 function Get-PortNote {
     param([int]$PortNumber)
-    return PortAtlas.Rules\Get-PortNote -PortNumber $PortNumber -KnownServices $script:knownServices
+    $cacheKey = [string]$PortNumber
+    if ($script:portNoteCache.ContainsKey($cacheKey)) {
+        return $script:portNoteCache[$cacheKey]
+    }
+    $note = PortAtlas.Rules\Get-PortNote `
+        -PortNumber $PortNumber `
+        -KnownServices $script:knownServices
+    $script:portNoteCache[$cacheKey] = $note
+    return $note
+}
+
+function Get-BucketPortDetails {
+    param([int]$BucketId)
+
+    if (
+        $null -eq $script:lastBucketSource -or
+        -not $script:lastBucketSource.BucketLookup.ContainsKey($BucketId)
+    ) {
+        return @()
+    }
+    $source = $script:lastBucketSource
+    $bucket = $source.BucketLookup[$BucketId]
+    $portEntries = [object[]]@($bucket.PortGroups.Values)
+    for ($portIndex = 1; $portIndex -lt $portEntries.Count; $portIndex++) {
+        $currentEntry = $portEntries[$portIndex]
+        $currentPort = [int]$currentEntry.Port
+        $insertIndex = $portIndex - 1
+        while (
+            $insertIndex -ge 0 -and
+            [int]$portEntries[$insertIndex].Port -gt $currentPort
+        ) {
+            $portEntries[$insertIndex + 1] = $portEntries[$insertIndex]
+            $insertIndex--
+        }
+        $portEntries[$insertIndex + 1] = $currentEntry
+    }
+
+    $ports = [object[]]::new($portEntries.Count)
+    for ($portIndex = 0; $portIndex -lt $portEntries.Count; $portIndex++) {
+        $portEntry = $portEntries[$portIndex]
+        $processInfos = New-Object System.Collections.Generic.List[object]
+        $applicationSet = [System.Collections.Generic.HashSet[string]]::new(
+            [StringComparer]::Ordinal
+        )
+        foreach ($processId in $portEntry.ProcessIds) {
+            if ($processInfos.Count -ge 8) {
+                break
+            }
+            $processInfo = $source.ProcessInfoByPid[[int]$processId]
+            if ($null -eq $processInfo) {
+                continue
+            }
+            $processInfos.Add($processInfo)
+            if (-not [string]::IsNullOrWhiteSpace([string]$processInfo.Application)) {
+                [void]$applicationSet.Add([string]$processInfo.Application)
+            }
+        }
+
+        $protocolArray = [string[]]@($portEntry.Protocols)
+        [Array]::Sort($protocolArray)
+        $stateKeys = [string[]]@($portEntry.States.Keys)
+        [Array]::Sort($stateKeys)
+        $stateParts = [string[]]::new($stateKeys.Count)
+        for ($stateIndex = 0; $stateIndex -lt $stateKeys.Count; $stateIndex++) {
+            $stateKey = $stateKeys[$stateIndex]
+            $stateParts[$stateIndex] = '{0} {1}' -f $stateKey, $portEntry.States[$stateKey]
+        }
+        $portKey = [string]$portEntry.Port
+        $ports[$portIndex] = [pscustomobject]@{
+            Port = $portEntry.Port
+            Protocols = $protocolArray -join ' / '
+            Count = $portEntry.Count
+            States = $stateParts -join ' · '
+            Applications = @($applicationSet)
+            ProcessDetails = $processInfos.ToArray()
+            New60 = $(if ($source.EventsByPort.ContainsKey($portKey)) {
+                $source.EventsByPort[$portKey]
+            } else {
+                0
+            })
+            Note = Get-PortNote -PortNumber $portEntry.Port
+        }
+    }
+    return $ports
 }
 
 function Test-DashboardTraffic {
@@ -937,9 +1047,10 @@ function Test-DashboardTraffic {
 
 function Test-SystemProcessName {
     param([string]$ProcessName)
-    return PortAtlas.Rules\Test-SystemProcessName `
-        -ProcessName $ProcessName `
-        -SystemProcesses $script:ruleProfile.systemProcesses
+    if ([string]::IsNullOrWhiteSpace($ProcessName)) {
+        return $false
+    }
+    return $script:systemProcessSet.Contains($ProcessName.Trim())
 }
 
 
@@ -1022,7 +1133,11 @@ function Get-Median {
         return 0
     }
 
-    $sorted = @($Values | Sort-Object)
+    $sorted = [double[]]::new($Values.Count)
+    for ($valueIndex = 0; $valueIndex -lt $Values.Count; $valueIndex++) {
+        $sorted[$valueIndex] = [double]$Values[$valueIndex]
+    }
+    [Array]::Sort($sorted)
     $middle = [int][Math]::Floor($sorted.Count / 2)
     if ($sorted.Count % 2 -eq 1) {
         return [double]$sorted[$middle]
@@ -1033,6 +1148,7 @@ function Get-Median {
 
 function Get-Snapshot {
     $sampleWatch = [System.Diagnostics.Stopwatch]::StartNew()
+    $stageWatch = [System.Diagnostics.Stopwatch]::StartNew()
     $now = [DateTime]::UtcNow
     $nowIso = $now.ToString('o')
     $script:sampleCount++
@@ -1052,7 +1168,13 @@ function Get-Snapshot {
     }
 
     $connections = @(Get-NetstatConnections)
+    $collectMs = $stageWatch.ElapsedMilliseconds
+    $stageWatch.Restart()
     $processInfoByPid = @{}
+    $currentConnectionKeys = [System.Collections.Generic.HashSet[string]]::new()
+    $currentListenerKeys = [System.Collections.Generic.HashSet[string]]::new()
+    $currentListenerMap = @{}
+    $currentListeners = New-Object System.Collections.Generic.List[object]
     foreach ($connection in $connections) {
         $processKey = [int]$connection.ProcessId
         $hasUsefulHint = -not [string]::IsNullOrWhiteSpace([string]$connection.ProcessNameHint)
@@ -1067,10 +1189,7 @@ function Get-Snapshot {
                 -ProcessId $connection.ProcessId `
                 -ProcessNameHint $connection.ProcessNameHint
         }
-    }
-    $currentConnectionKeys = [System.Collections.Generic.HashSet[string]]::new()
-    $connectionByKey = @{}
-    foreach ($connection in $connections) {
+        $connection.BucketId = $script:bucketForPort[[int]$connection.Port]
         $key = '{0}|{1}|{2}|{3}|{4}|{5}' -f (
             $connection.Protocol,
             $connection.LocalAddress,
@@ -1080,14 +1199,10 @@ function Get-Snapshot {
             $connection.ProcessId
         )
         if ($currentConnectionKeys.Add($key)) {
-            $connectionByKey[$key] = $connection
-        }
-    }
-
-    if ($script:hasConnectionBaseline) {
-        foreach ($key in $currentConnectionKeys) {
-            if (-not $script:lastConnectionKeys.Contains($key)) {
-                $connection = $connectionByKey[$key]
+            if (
+                $script:hasConnectionBaseline -and
+                -not $script:lastConnectionKeys.Contains($key)
+            ) {
                 if (-not (Test-DashboardTraffic -Connection $connection)) {
                     $script:events.Add([pscustomobject]@{
                         Time = $now
@@ -1102,6 +1217,19 @@ function Get-Snapshot {
                 }
             }
         }
+
+        if (PortAtlas.Rules\Test-PortAtlasListener -Connection $connection) {
+            $listenerKey = '{0}|{1}|{2}|{3}' -f (
+                $connection.Protocol,
+                $connection.LocalAddress,
+                $connection.Port,
+                $connection.ProcessId
+            )
+            if ($currentListenerKeys.Add($listenerKey)) {
+                $currentListeners.Add($connection)
+                $currentListenerMap[$listenerKey] = $connection
+            }
+        }
     }
 
     $script:lastConnectionKeys = $currentConnectionKeys
@@ -1113,11 +1241,8 @@ function Get-Snapshot {
 
     $events60 = @($script:events | Where-Object { $_.Time -ge $now.AddSeconds(-60) })
 
-    foreach ($connection in $connections) {
-        $connection.BucketId = (Get-BucketDefinition -PortNumber $connection.Port).Id
-    }
     foreach ($event in $script:events) {
-        $event.BucketId = (Get-BucketDefinition -PortNumber $event.Port).Id
+        $event.BucketId = $script:bucketForPort[[int]$event.Port]
     }
 
     $previousHistory = @{}
@@ -1127,27 +1252,6 @@ function Get-Snapshot {
         }
         else {
             $previousHistory[$definition.Id] = @()
-        }
-    }
-
-    $currentListenerKeys = [System.Collections.Generic.HashSet[string]]::new()
-    $currentListenerMap = @{}
-    $currentListeners = New-Object System.Collections.Generic.List[object]
-    foreach ($connection in $connections) {
-        $isListener = PortAtlas.Rules\Test-PortAtlasListener -Connection $connection
-        if (-not $isListener) {
-            continue
-        }
-
-        $listenerKey = '{0}|{1}|{2}|{3}' -f (
-            $connection.Protocol,
-            $connection.LocalAddress,
-            $connection.Port,
-            $connection.ProcessId
-        )
-        if ($currentListenerKeys.Add($listenerKey)) {
-            $currentListeners.Add($connection)
-            $currentListenerMap[$listenerKey] = $connection
         }
     }
 
@@ -1163,9 +1267,12 @@ function Get-Snapshot {
                 if ($script:historyFeatureEnabled) {
                     $noveltyProcessInfo = $processInfoByPid[[int]$listener.ProcessId]
                     if ($null -ne $noveltyProcessInfo) {
-                        $noveltyApplicationKey = PortAtlas.History\Get-ApplicationHistoryKey `
-                            -PlatformName $script:platformKey `
-                            -ProcessInfo $noveltyProcessInfo
+                        $noveltyApplicationKey = [string]$noveltyProcessInfo.HistoryApplicationKey
+                        if ([string]::IsNullOrWhiteSpace($noveltyApplicationKey)) {
+                            $noveltyApplicationKey = PortAtlas.History\Get-ApplicationHistoryKey `
+                                -PlatformName $script:platformKey `
+                                -ProcessInfo $noveltyProcessInfo
+                        }
                         $script:listenerNoveltyEvents.Add([pscustomobject]@{
                             Time = $now
                             ApplicationKey = $noveltyApplicationKey
@@ -1274,6 +1381,8 @@ function Get-Snapshot {
 
     $script:previousListenerKeys = $currentListenerKeys
     $script:hasListenerBaseline = $true
+    $listenerMs = $stageWatch.ElapsedMilliseconds
+    $stageWatch.Restart()
 
     $bucketLookup = @{}
     foreach ($definition in $script:bucketDefinitions) {
@@ -1366,35 +1475,6 @@ function Get-Snapshot {
         $rangeSize = $definition.End - $definition.Start + 1
         $rate = if ($observedMinutes -gt 0) { [Math]::Round($bucket.New60 / $observedMinutes, 1) } else { 0 }
 
-        $allPorts = @(
-            $bucket.PortGroups.Values |
-                Sort-Object -Property @{ Expression = { [int]$_.Port }; Descending = $false } |
-                ForEach-Object {
-                    $processInfos = @(
-                        $_.ProcessIds |
-                            Select-Object -First 8 |
-                            ForEach-Object { $processInfoByPid[[int]$_] }
-                    )
-                    $applications = @($processInfos | ForEach-Object Application | Select-Object -Unique)
-                    $stateSummary = @(
-                        $_.States.GetEnumerator() |
-                            Sort-Object Name |
-                            ForEach-Object { '{0} {1}' -f $_.Name, $_.Value }
-                    ) -join ' · '
-                    $portKey = [string]$_.Port
-                    [pscustomobject]@{
-                        Port = $_.Port
-                        Protocols = (@($_.Protocols | Sort-Object) -join ' / ')
-                        Count = $_.Count
-                        States = $stateSummary
-                        Applications = $applications
-                        ProcessDetails = $processInfos
-                        New60 = $(if ($eventsByPort.ContainsKey($portKey)) { $eventsByPort[$portKey] } else { 0 })
-                        Note = Get-PortNote -PortNumber $_.Port
-                    }
-                }
-        )
-
         $history = $previousHistory[$definition.Id]
         $median = Get-Median -Values $history
         $surgeAssessment = Get-SurgeAssessment `
@@ -1410,21 +1490,33 @@ function Get-Snapshot {
                 $null -eq $lastBucketAlert -or
                 $lastBucketAlert -lt $now.AddMinutes(-$script:surgeCooldownMinutes)
             ) {
-                $focusPort = $allPorts |
-                    Sort-Object -Property @{ Expression = 'Count'; Descending = $true } |
-                    Select-Object -First 1
+                $focusPortEntry = $null
+                foreach ($candidatePortEntry in $bucket.PortGroups.Values) {
+                    if ($null -eq $focusPortEntry -or $candidatePortEntry.Count -gt $focusPortEntry.Count) {
+                        $focusPortEntry = $candidatePortEntry
+                    }
+                }
+                $focusPortNumber = [int]$focusPortEntry.Port
+                $focusPortCount = [int]$focusPortEntry.Count
                 $focusConnection = $connections |
-                    Where-Object { $_.Port -eq $focusPort.Port } |
+                    Where-Object { $_.Port -eq $focusPortNumber } |
                     Select-Object -First 1
-                $focusProcess = @($focusPort.ProcessDetails | Select-Object -First 1)
+                $focusProcess = @()
+                $focusProcessId = @($focusPortEntry.ProcessIds | Select-Object -First 1)
+                if ($focusProcessId.Count -gt 0) {
+                    $focusProcessInfo = $processInfoByPid[[int]$focusProcessId[0]]
+                    if ($null -ne $focusProcessInfo) {
+                        $focusProcess = @($focusProcessInfo)
+                    }
+                }
                 $delta = $bucket.EndpointCount - $median
                 Add-Alert `
                     -Time $nowIso `
                     -Severity 'notice' `
-                    -Title ("端口 {0} 连接数持续上升" -f $focusPort.Port) `
-                    -Detail ("当前区段 {0} 个端点；历史中位数 {1:0.#}；增加 {2:0}；该端口占 {3} 个端点" -f $bucket.EndpointCount, $median, $delta, $focusPort.Count) `
+                    -Title ("端口 {0} 连接数持续上升" -f $focusPortNumber) `
+                    -Detail ("当前区段 {0} 个端点；历史中位数 {1:0.#}；增加 {2:0}；该端口占 {3} 个端点" -f $bucket.EndpointCount, $median, $delta, $focusPortCount) `
                     -BucketId $definition.Id `
-                    -PortNumber $focusPort.Port `
+                    -PortNumber $focusPortNumber `
                     -Protocol $(if ($focusConnection) { $focusConnection.Protocol } else { '' }) `
                     -ProcessId $(if ($focusProcess.Count -gt 0) { $focusProcess[0].ProcessId } else { 0 }) `
                     -Application $(if ($focusProcess.Count -gt 0) { $focusProcess[0].Application } else { '' }) `
@@ -1479,11 +1571,14 @@ function Get-Snapshot {
             RatePerMinute = $rate
             States = $bucket.StateCounts
             Spark = @($bucket.Spark)
-            Ports = $allPorts
+            Ports = @()
+            PortCount = $bucket.PortGroups.Count
             AlertCount = 0
             Severity = 'normal'
         })
     }
+    $aggregationMs = $stageWatch.ElapsedMilliseconds
+    $stageWatch.Restart()
 
     while ($script:alerts.Count -gt 0 -and $script:alerts[0].Time -lt $now.AddMinutes(-15).ToString('o')) {
         $script:alerts.RemoveAt(0)
@@ -1599,6 +1694,8 @@ function Get-Snapshot {
             }
         }
     }
+    $alertsMs = $stageWatch.ElapsedMilliseconds
+    $stageWatch.Restart()
 
     $exposureGroups = @{}
     foreach ($listener in $currentListeners) {
@@ -1638,6 +1735,8 @@ function Get-Snapshot {
     $exposureApplicationCount = @($exposureItems | Where-Object Category -eq 'application').Count
     $exposureUnknownCount = @($exposureItems | Where-Object Category -eq 'unknown').Count
     $exposureNoteworthyCount = @($exposureItems | Where-Object Noteworthy).Count
+    $exposureMs = $stageWatch.ElapsedMilliseconds
+    $stageWatch.Restart()
 
     $occupiedPorts = [System.Collections.Generic.HashSet[int]]::new()
     $listeningPorts = [System.Collections.Generic.HashSet[int]]::new()
@@ -1655,6 +1754,8 @@ function Get-Snapshot {
     Update-ApplicationHistory `
         -Listeners $currentListeners.ToArray() `
         -ProcessInfoByPid $processInfoByPid
+    $historyMs = $stageWatch.ElapsedMilliseconds
+    $stageWatch.Stop()
     $historyApplicationCount = if ($null -ne $script:applicationHistory) {
         $script:applicationHistory.applications.Count
     } else {
@@ -1669,13 +1770,26 @@ function Get-Snapshot {
         0
     }
 
+    $script:lastBucketSource = @{
+        BucketLookup = $bucketLookup
+        ProcessInfoByPid = $processInfoByPid
+        EventsByPort = $eventsByPort
+    }
     $sampleWatch.Stop()
     return [pscustomobject]@{
         ok = $true
         generatedAt = $nowIso
         startedAt = $startedAt.ToString('o')
-        sampleIntervalSeconds = 2.5
+        sampleIntervalSeconds = 5
         sampleDurationMs = $sampleWatch.ElapsedMilliseconds
+        stageTimings = [pscustomobject]@{
+            collect = $collectMs
+            listeners = $listenerMs
+            aggregation = $aggregationMs
+            alerts = $alertsMs
+            exposures = $exposureMs
+            history = $historyMs
+        }
         sampleCount = $script:sampleCount
         bucketCount = $script:bucketCount
         partitionMode = 'fixed-common'
@@ -1733,6 +1847,7 @@ function Reset-ObservationSession {
     $script:processCacheRequests = 0
     $script:snapshotRequestCount = 0
     $script:sampleCount = 0
+    $script:lastBucketSource = $null
     $script:cachedSnapshotBody = $null
     $script:cachedSnapshotAt = [DateTime]::MinValue
 }
@@ -1911,7 +2026,9 @@ try {
                     '/api/new-session',
                     '/api/threshold',
                     '/api/history',
-                    '/api/history/reveal'
+                    '/api/history/reveal',
+                    '/api/bucket',
+                    '/api/shutdown'
                 )
             ) {
                 $body = [System.Text.Encoding]::UTF8.GetBytes('{"ok":false,"error":"Method not allowed"}')
@@ -2094,6 +2211,55 @@ try {
                     )
                     Write-HttpResponse -Stream $stream -StatusCode 200 -Reason 'OK' -ContentType 'application/json; charset=utf-8' -Body $body
                 }
+                '/api/bucket' {
+                    if ($method -ne 'POST') {
+                        $body = [System.Text.Encoding]::UTF8.GetBytes('{"ok":false,"error":"Method not allowed"}')
+                        Write-HttpResponse -Stream $stream -StatusCode 405 -Reason 'Method Not Allowed' -ContentType 'application/json; charset=utf-8' -Body $body
+                        continue
+                    }
+                    $bucketId = 0
+                    if (
+                        $targetUri.Query -notmatch '(?:^|[?&])id=(?<bucket>[0-9]{1,2})(?:&|$)' -or
+                        -not [int]::TryParse($Matches.bucket, [ref]$bucketId) -or
+                        $bucketId -lt 1 -or
+                        $bucketId -gt $script:bucketCount
+                    ) {
+                        $body = [System.Text.Encoding]::UTF8.GetBytes(
+                            '{"ok":false,"error":"Invalid bucket id"}'
+                        )
+                        Write-HttpResponse -Stream $stream -StatusCode 400 -Reason 'Bad Request' -ContentType 'application/json; charset=utf-8' -Body $body
+                        continue
+                    }
+                    if ($null -eq $script:lastBucketSource) {
+                        $body = [System.Text.Encoding]::UTF8.GetBytes(
+                            '{"ok":false,"error":"No current snapshot"}'
+                        )
+                        Write-HttpResponse -Stream $stream -StatusCode 409 -Reason 'Conflict' -ContentType 'application/json; charset=utf-8' -Body $body
+                        continue
+                    }
+                    $bucketDefinition = $script:bucketDefinitions[$bucketId - 1]
+                    $bucketResponse = [pscustomobject]@{
+                        ok = $true
+                        bucketId = $bucketId
+                        start = $bucketDefinition.Start
+                        end = $bucketDefinition.End
+                        ports = @(Get-BucketPortDetails -BucketId $bucketId)
+                    }
+                    $body = [System.Text.Encoding]::UTF8.GetBytes(
+                        ($bucketResponse | ConvertTo-Json -Depth 10 -Compress)
+                    )
+                    Write-HttpResponse -Stream $stream -StatusCode 200 -Reason 'OK' -ContentType 'application/json; charset=utf-8' -Body $body
+                }
+                '/api/shutdown' {
+                    if ($method -ne 'POST') {
+                        $body = [System.Text.Encoding]::UTF8.GetBytes('{"ok":false,"error":"Method not allowed"}')
+                        Write-HttpResponse -Stream $stream -StatusCode 405 -Reason 'Method Not Allowed' -ContentType 'application/json; charset=utf-8' -Body $body
+                        continue
+                    }
+                    $body = [System.Text.Encoding]::UTF8.GetBytes('{"ok":true}')
+                    Write-HttpResponse -Stream $stream -StatusCode 200 -Reason 'OK' -ContentType 'application/json; charset=utf-8' -Body $body
+                    $script:shutdownRequested = $true
+                }
                 '/favicon.ico' {
                     Write-HttpResponse -Stream $stream -StatusCode 204 -Reason 'No Content' -ContentType 'image/x-icon' -Body ([byte[]]::new(0))
                 }
@@ -2101,6 +2267,9 @@ try {
                     $body = [System.Text.Encoding]::UTF8.GetBytes('{"ok":false,"error":"Not found"}')
                     Write-HttpResponse -Stream $stream -StatusCode 404 -Reason 'Not Found' -ContentType 'application/json; charset=utf-8' -Body $body
                 }
+            }
+            if ($script:shutdownRequested) {
+                break
             }
         }
         catch {
@@ -2144,6 +2313,7 @@ catch {
     throw
 }
 finally {
+    Save-ApplicationHistory
     try {
         $listener.Stop()
     }

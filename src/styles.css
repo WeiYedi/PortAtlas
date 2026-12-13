@@ -605,7 +605,7 @@ a:focus-visible {
 
 .dashboard-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 360px;
+  grid-template-columns: minmax(0, 1fr) 390px;
   align-items: start;
   gap: 18px;
 }
@@ -626,7 +626,7 @@ a:focus-visible {
 
 .signals-panel {
   min-width: 0;
-  padding: 20px;
+  padding: 18px;
 }
 
 .panel-heading {
@@ -968,9 +968,42 @@ a:focus-visible {
   text-align: right;
 }
 
-.signals-heading {
-  align-items: center;
-  margin-bottom: 14px;
+.observation-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 13px;
+}
+
+.observation-header h2 {
+  margin: 3px 0 0;
+  font-size: 21px;
+  font-weight: 520;
+  letter-spacing: -0.02em;
+}
+
+.observation-kicker {
+  color: var(--text-dim);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+}
+
+.observation-content {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.signals-section {
+  min-width: 0;
+}
+
+.observation-summary-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
 .threshold-control {
@@ -1045,34 +1078,25 @@ a:focus-visible {
 }
 
 .history-control {
-  margin-top: 18px;
-  padding-top: 16px;
-  border-top: 1px solid var(--line);
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.018);
 }
 
 .history-heading {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 10px;
 }
 
-.history-heading > div {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.history-heading h2 {
+.history-heading h2,
+.exposure-heading h2 {
   margin: 0;
-  font-size: 16px;
-  font-weight: 520;
-}
-
-.history-heading span:not(.history-count) {
-  color: var(--text-dim);
-  font-size: 11px;
-  line-height: 1.45;
+  font-size: 15px;
+  font-weight: 540;
+  letter-spacing: -0.01em;
 }
 
 .history-count {
@@ -1082,28 +1106,102 @@ a:focus-visible {
   font-size: 11px;
 }
 
+.history-status-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 9px;
+  color: var(--text-soft);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.history-status-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--cyan);
+  box-shadow: 0 0 8px rgba(97, 215, 231, 0.45);
+}
+
+.history-path-block {
+  margin-top: 11px;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(5, 12, 16, 0.32);
+}
+
+.history-path-label {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--text-dim);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
 .history-path {
-  margin-top: 10px;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: break-word;
   color: var(--text-soft);
   font-family: var(--font-mono);
-  font-size: 10px;
-  line-height: 1.45;
+  font-size: 9.5px;
+  line-height: 1.55;
+}
+
+.history-folder-button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 34px;
+  margin-top: 10px;
+  padding: 0 11px;
+  color: var(--text-soft);
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.018);
+  cursor: pointer;
+  font-size: 11px;
+  text-align: left;
+  transition: border-color 160ms ease, background 160ms ease, color 160ms ease;
+}
+
+.history-folder-button::after {
+  color: var(--cyan);
+  content: "›";
+  font-size: 16px;
+  line-height: 1;
+}
+
+.history-folder-button:hover {
+  color: var(--text);
+  border-color: rgba(97, 215, 231, 0.3);
+  background: rgba(97, 215, 231, 0.065);
+}
+
+.history-folder-button:disabled {
+  cursor: progress;
+  opacity: 0.6;
 }
 
 .signal-count,
-.exposure-count {
+.exposure-count,
+.history-count {
   display: inline-grid;
   place-items: center;
   min-width: 30px;
-  height: 30px;
+  height: 26px;
   padding: 0 9px;
   color: var(--amber);
   border: 1px solid rgba(230, 182, 109, 0.2);
   border-radius: 999px;
   background: rgba(230, 182, 109, 0.07);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .signal-list {
@@ -1297,22 +1395,17 @@ a:focus-visible {
 }
 
 .exposure-block {
-  margin-top: 18px;
-  padding-top: 16px;
-  border-top: 1px solid var(--line);
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.018);
 }
 
 .exposure-heading {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 14px;
-}
-
-.exposure-heading h2 {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 520;
 }
 
 .exposure-heading p {
@@ -2306,24 +2399,14 @@ body[data-theme="light"] .bucket-signal-list .signal-item {
   }
 
   .signals-panel {
+    display: block;
+  }
+
+  .observation-content {
     display: grid;
-    grid-template-columns: minmax(0, 1.35fr) minmax(260px, 0.65fr);
-    gap: 0 24px;
-  }
-
-  .signals-heading,
-  .signal-list {
-    grid-column: 1;
-  }
-
-  .exposure-block {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-    margin-top: 0;
-    padding-top: 0;
-    padding-left: 20px;
-    border-top: 0;
-    border-left: 1px solid var(--line);
+    grid-template-columns: minmax(0, 1.35fr) minmax(300px, 0.65fr);
+    align-items: start;
+    gap: 18px;
   }
 
   .method-note {
@@ -2382,21 +2465,19 @@ body[data-theme="light"] .bucket-signal-list .signal-item {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .signals-panel {
-    display: block;
+  .observation-content {
+    grid-template-columns: 1fr;
+  }
+
+  .observation-summary-stack {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .signal-facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .exposure-block {
-    margin-top: 18px;
-    padding-top: 16px;
-    padding-left: 0;
-    border-top: 1px solid var(--line);
-    border-left: 0;
-  }
 }
 
 @media (max-width: 640px) {
@@ -2424,6 +2505,10 @@ body[data-theme="light"] .bucket-signal-list .signal-item {
 
   .stat-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .observation-summary-stack {
+    grid-template-columns: 1fr;
   }
 
   .stat:nth-child(3),

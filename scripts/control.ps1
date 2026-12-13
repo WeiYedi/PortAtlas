@@ -94,7 +94,31 @@ switch ($Action) {
             -ExpectedServerPath $serverPath `
             -ExpectedPort $Port
         if ($null -ne $health) {
-            Stop-Process -Id ([int]$health.pid) -Force
+            $serverProcess = Get-Process -Id ([int]$health.pid) -ErrorAction Stop
+            try {
+                try {
+                    Invoke-RestMethod `
+                        -Uri ($baseUrl + 'api/shutdown') `
+                        -Method Post `
+                        -TimeoutSec 2 | Out-Null
+                }
+                catch {
+                }
+                for ($attempt = 0; $attempt -lt 30; $attempt++) {
+                    Start-Sleep -Milliseconds 100
+                    $serverProcess.Refresh()
+                    if ($serverProcess.HasExited) {
+                        break
+                    }
+                }
+                $serverProcess.Refresh()
+                if (-not $serverProcess.HasExited) {
+                    Stop-Process -Id $serverProcess.Id -Force
+                }
+            }
+            finally {
+                $serverProcess.Dispose()
+            }
             Remove-Item -LiteralPath $pidFile -Force -ErrorAction SilentlyContinue
         }
         elseif (Test-PortAtlasPortOpen -Port $Port) {
