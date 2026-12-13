@@ -1,0 +1,17 @@
+# Runtime state
+src/server*.pid
+src/server*.log*
+runtime-data/
+
+# Test output
+tests/*.tmp
+
+# Editors and operating systems
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# PowerShell
+*.tmp
+*.bak

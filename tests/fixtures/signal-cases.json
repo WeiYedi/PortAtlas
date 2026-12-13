@@ -1,0 +1,192 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "id": "unknown-loopback",
+      "platform": "windows",
+      "process": { "name": "mystery", "application": "未知应用", "confidence": "none" },
+      "listener": { "port": 49161, "protocol": "TCP", "address": "127.0.0.1" },
+      "expected": true
+    },
+    {
+      "id": "unknown-specific-external",
+      "platform": "windows",
+      "process": { "name": "mystery", "application": "未知应用", "confidence": "none" },
+      "listener": { "port": 49162, "protocol": "TCP", "address": "192.0.2.20" },
+      "expected": true
+    },
+    {
+      "id": "unknown-wildcard",
+      "platform": "windows",
+      "process": { "name": "mystery", "application": "未知应用", "confidence": "none" },
+      "listener": { "port": 49163, "protocol": "TCP", "address": "0.0.0.0" },
+      "expected": true
+    },
+    {
+      "id": "unknown-privileged",
+      "platform": "windows",
+      "process": { "name": "mystery", "application": "未知应用", "confidence": "none" },
+      "listener": { "port": 80, "protocol": "TCP", "address": "0.0.0.0" },
+      "expected": true
+    },
+    {
+      "id": "ssh-port-mismatch",
+      "platform": "linux",
+      "process": { "name": "python3", "application": "Python", "confidence": "high" },
+      "listener": { "port": 22, "protocol": "TCP", "address": "0.0.0.0" },
+      "expected": true
+    },
+    {
+      "id": "database-exposed",
+      "platform": "linux",
+      "process": { "name": "mysqld", "application": "MySQL", "confidence": "high" },
+      "listener": { "port": 3306, "protocol": "TCP", "address": "0.0.0.0" },
+      "expected": true
+    },
+    {
+      "id": "developer-server",
+      "platform": "windows",
+      "process": { "name": "node", "application": "Node.js", "confidence": "high" },
+      "listener": { "port": 8000, "protocol": "TCP", "address": "0.0.0.0" },
+      "expected": true
+    },
+    {
+      "id": "browser-debug-port",
+      "platform": "windows",
+      "process": { "name": "chrome", "application": "Google Chrome", "confidence": "high" },
+      "listener": { "port": 9222, "protocol": "TCP", "address": "0.0.0.0" },
+      "expected": true
+    },
+    {
+      "id": "remote-administration",
+      "platform": "windows",
+      "process": { "name": "rustdesk", "application": "RustDesk", "confidence": "high" },
+      "listener": { "port": 5900, "protocol": "TCP", "address": "0.0.0.0" },
+      "expected": true
+    },
+    {
+      "id": "peer-to-peer",
+      "platform": "windows",
+      "process": { "name": "qbittorrent", "application": "qBittorrent", "confidence": "high" },
+      "listener": { "port": 6881, "protocol": "TCP", "address": "0.0.0.0" },
+      "expected": true
+    },
+    {
+      "id": "known-dynamic-listener",
+      "platform": "windows",
+      "process": { "name": "powershell", "application": "Windows PowerShell", "confidence": "high" },
+      "listener": { "port": 48123, "protocol": "TCP", "address": "0.0.0.0" },
+      "expected": true
+    },
+    {
+      "id": "known-specific-bind",
+      "platform": "windows",
+      "process": { "name": "python", "application": "Python", "confidence": "high" },
+      "listener": { "port": 49164, "protocol": "TCP", "address": "192.0.2.20" },
+      "expected": false
+    },
+    {
+      "id": "web-server-standard-port",
+      "platform": "linux",
+      "process": { "name": "nginx", "application": "Nginx", "confidence": "high" },
+      "listener": { "port": 443, "protocol": "TCP", "address": "0.0.0.0" },
+      "expected": false
+    },
+    {
+      "id": "system-smb",
+      "platform": "windows",
+      "process": { "name": "svchost", "application": "Windows 服务宿主", "confidence": "high" },
+      "listener": { "port": 445, "protocol": "TCP", "address": "0.0.0.0" },
+      "expected": false
+    },
+    {
+      "id": "system-dns-udp",
+      "platform": "windows",
+      "process": { "name": "svchost", "application": "Windows 服务宿主", "confidence": "high" },
+      "listener": { "port": 53, "protocol": "UDP", "address": "0.0.0.0" },
+      "expected": false
+    },
+    {
+      "id": "system-loopback",
+      "platform": "windows",
+      "process": { "name": "svchost", "application": "Windows 服务宿主", "confidence": "high" },
+      "listener": { "port": 49165, "protocol": "TCP", "address": "127.0.0.1" },
+      "expected": false
+    },
+    {
+      "id": "known-loopback",
+      "platform": "windows",
+      "process": { "name": "chrome", "application": "Google Chrome", "confidence": "high" },
+      "listener": { "port": 49166, "protocol": "TCP", "address": "127.0.0.1" },
+      "expected": false
+    },
+    {
+      "id": "browser-dynamic-udp",
+      "platform": "windows",
+      "process": { "name": "chrome", "application": "Google Chrome", "confidence": "high" },
+      "listener": { "port": 59100, "protocol": "UDP", "address": "0.0.0.0" },
+      "expected": false
+    },
+    {
+      "id": "system-dynamic-udp",
+      "platform": "windows",
+      "process": { "name": "svchost", "application": "Windows 服务宿主", "confidence": "high" },
+      "listener": { "port": 59101, "protocol": "UDP", "address": "0.0.0.0" },
+      "expected": false
+    },
+    {
+      "id": "container-dynamic-udp",
+      "platform": "windows",
+      "process": { "name": "com.docker.backend", "application": "Docker Desktop", "confidence": "high" },
+      "listener": { "port": 59102, "protocol": "UDP", "address": "0.0.0.0" },
+      "expected": false
+    },
+    {
+      "id": "system-expected-service",
+      "platform": "linux",
+      "process": { "name": "sshd", "application": "OpenSSH Server", "confidence": "high" },
+      "listener": { "port": 22, "protocol": "TCP", "address": "0.0.0.0" },
+      "expected": false
+    },
+    {
+      "id": "unknown-suspicious-port",
+      "platform": "windows",
+      "process": { "name": "mystery", "application": "未知应用", "confidence": "none" },
+      "listener": { "port": 4444, "protocol": "TCP", "address": "0.0.0.0" },
+      "expected": true
+    },
+    {
+      "id": "known-mac-service",
+      "platform": "macos",
+      "process": { "name": "rapportd", "application": "Apple Continuity", "confidence": "high" },
+      "listener": { "port": 49167, "protocol": "TCP", "address": "[::]" },
+      "expected": false
+    },
+    {
+      "id": "spoofed-system-process",
+      "platform": "windows",
+      "process": {
+        "name": "svchost",
+        "application": "Windows 服务宿主",
+        "confidence": "high",
+        "executablePath": "C:\\Users\\Public\\svchost.exe"
+      },
+      "listener": { "port": 445, "protocol": "TCP", "address": "0.0.0.0" },
+      "expected": true
+    },
+    {
+      "id": "product-metadata-confidence",
+      "platform": "windows",
+      "process": { "name": "vendor-helper", "application": "Microsoft Edge", "confidence": "medium" },
+      "listener": { "port": 49168, "protocol": "TCP", "address": "0.0.0.0" },
+      "expected": true
+    },
+    {
+      "id": "browser-mdns-noise",
+      "platform": "windows",
+      "process": { "name": "chrome", "application": "Google Chrome", "confidence": "high" },
+      "listener": { "port": 5353, "protocol": "UDP", "address": "0.0.0.0" },
+      "expected": false
+    }
+  ]
+}

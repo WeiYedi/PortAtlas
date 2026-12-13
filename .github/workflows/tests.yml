@@ -1,0 +1,40 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - windows-latest
+          - ubuntu-latest
+          - macos-latest
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Run static validation
+        shell: pwsh
+        run: ./tests/static-checks.ps1
+      - name: Run rule and fixture tests
+        shell: pwsh
+        run: ./tests/run-tests.ps1
+      - name: Start local monitor
+        shell: pwsh
+        run: ./scripts/control.ps1 -Action start -Port 18765 -NoBrowser
+      - name: Run live end-to-end tests
+        shell: pwsh
+        run: ./tests/run-tests.ps1 -BaseUrl http://127.0.0.1:18765/
+      - name: Stop local monitor
+        if: always()
+        shell: pwsh
+        run: ./scripts/control.ps1 -Action stop -Port 18765

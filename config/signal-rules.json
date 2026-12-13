@@ -1,0 +1,200 @@
+{
+  "schemaVersion": 1,
+  "defaultThreshold": "balanced",
+  "history": {
+    "rapidListenerPortThreshold": 4,
+    "retentionMinutes": 5,
+    "saveIntervalSeconds": 10,
+    "maxApplications": 500,
+    "maxPortsPerApplication": 256
+  },
+  "thresholds": {
+    "precision": {
+      "label": "低噪声",
+      "description": "优先减少误报，适合长时间后台观察。",
+      "showScore": 53,
+      "highScore": 82,
+      "surgeMinimumRatio": 3.2,
+      "surgeMinimumEndpoints": 140
+    },
+    "balanced": {
+      "label": "平衡",
+      "description": "兼顾日常使用中的查准率与召回率。",
+      "showScore": 45,
+      "highScore": 68,
+      "surgeMinimumRatio": 2.4,
+      "surgeMinimumEndpoints": 90
+    },
+    "recall": {
+      "label": "高覆盖",
+      "description": "扩大观察范围，适合排障和安全核查。",
+      "showScore": 28,
+      "highScore": 62,
+      "surgeMinimumRatio": 1.8,
+      "surgeMinimumEndpoints": 60
+    }
+  },
+  "scoring": {
+    "knownExternal": 15,
+    "mediumIdentityRisk": 8,
+    "unknownApplication": 34,
+    "unrecognizedExternal": 16,
+    "nonSystemProcess": 7,
+    "systemRecognized": -10,
+    "wildcardBind": 14,
+    "specificExternalBind": 7,
+    "tcpExternal": 5,
+    "udpExternal": 2,
+    "highPort": 5,
+    "privilegedPort": 26,
+    "privilegedNonSystem": 18,
+    "dynamicPort": 4,
+    "servicePortMismatch": 18,
+    "servicePortMatch": -10,
+    "sensitiveService": 20,
+    "systemImpersonation": 35,
+    "developerPort": 14,
+    "remoteAdminPort": 12,
+    "proxyPort": 10,
+    "peerToPeerProcess": 15,
+    "suspiciousPort": 10,
+    "loopbackUnknown": 8,
+    "historyNewApplication": 15,
+    "historyUnknownApplication": 12,
+    "historyUncommonApplicationPort": 20,
+    "historyNewGlobalPort": 6,
+    "historyRapidPortChurn": 14
+  },
+  "processClasses": {
+    "developer": [
+      "python", "python3", "node", "nodejs", "java", "javaw", "dotnet", "php", "ruby",
+      "go", "cargo", "deno", "bun", "vite", "webpack", "flask", "gunicorn", "uvicorn"
+    ],
+    "remoteAdmin": [
+      "rustdesk", "todesk", "anydesk", "teamviewer", "vnc", "winvnc", "mstsc",
+      "nomachine", "sunlogin", "oray", "parsec"
+    ],
+    "peerToPeer": [
+      "bittorrent", "qbittorrent", "transmission", "deluge", "utorrent", "thunder", "aria2"
+    ],
+    "database": [
+      "postgres", "mysqld", "mariadbd", "redis-server", "mongod", "memcached", "clickhouse"
+    ],
+    "container": [
+      "docker", "dockerd", "com.docker.backend", "containerd", "podman"
+    ],
+    "server": [
+      "nginx", "apache2", "httpd", "caddy", "w3wp", "iis"
+    ]
+  },
+  "portClasses": {
+    "developer": [3000, 3001, 4200, 5000, 5001, 5173, 8000, 8080, 8081, 8888, 9222, 9229],
+    "remoteAdmin": [22, 3389, 5900, 5985, 5986],
+    "proxy": [1080, 1087, 7890, 7891, 7897, 8086, 9050],
+    "suspicious": [1337, 4444, 4445, 5555, 6667, 31337]
+  },
+  "browserUdpNoisePorts": [1900, 5353, 5355],
+  "trustedSystemPaths": {
+    "windows": [
+      "%SystemRoot%\\System32\\",
+      "%SystemRoot%\\SysWOW64\\",
+      "%SystemRoot%\\SystemApps\\",
+      "%ProgramFiles%\\Windows Defender\\",
+      "%ProgramFiles%\\WindowsApps\\"
+    ],
+    "linux": [
+      "/usr/bin/",
+      "/usr/sbin/",
+      "/bin/",
+      "/sbin/",
+      "/usr/lib/",
+      "/usr/libexec/",
+      "/lib/"
+    ],
+    "macos": [
+      "/System/",
+      "/usr/bin/",
+      "/usr/sbin/",
+      "/usr/libexec/",
+      "/Library/Apple/"
+    ],
+    "generic": []
+  },
+  "serviceProcesses": {
+    "21": ["vsftpd", "proftpd", "filezilla"],
+    "22": ["sshd", "openssh"],
+    "25": ["postfix", "exim", "smtpd"],
+    "53": ["systemd-resolved", "dnsmasq", "named", "unbound", "mdnsresponder"],
+    "80": ["nginx", "apache", "httpd", "caddy"],
+    "110": ["dovecot", "courier"],
+    "123": ["w32time", "chronyd", "ntpd", "systemd-timesyncd"],
+    "135": ["svchost", "services"],
+    "137": ["system", "svchost", "nmbd"],
+    "138": ["system", "svchost", "nmbd"],
+    "139": ["system", "svchost", "smbd"],
+    "143": ["dovecot", "courier"],
+    "161": ["snmpd", "net-snmp"],
+    "389": ["slapd", "ntds"],
+    "445": ["system", "svchost", "smbd"],
+    "3306": ["mysqld", "mariadbd"],
+    "3389": ["svchost", "termsrv"],
+    "5432": ["postgres"],
+    "5353": ["mdnsresponder", "avahi-daemon"],
+    "5355": ["svchost", "system"],
+    "5900": ["vnc", "winvnc"],
+    "5985": ["svchost"],
+    "5986": ["svchost"],
+    "6379": ["redis-server"],
+    "7680": ["svchost", "system"],
+    "27017": ["mongod"]
+  },
+  "defaults": {
+    "listenerPersistenceSeconds": 2,
+    "listenerCooldownMinutes": 5,
+    "surgeMinimumSamples": 16,
+    "surgeHistorySamples": 12,
+    "surgeMinimumMedian": 5,
+    "surgeMinimumEndpoints": 80,
+    "surgeHighEndpoints": 500,
+    "surgeCooldownMinutes": 3,
+    "privilegedPortMax": 1023,
+    "dynamicPortStart": 49152
+  },
+  "profiles": {
+    "windows": {
+      "systemProcesses": [
+        "system", "idle", "svchost", "services", "lsass", "wininit", "winlogon",
+        "csrss", "smss", "dwm", "audiodg", "spoolsv", "searchhost",
+        "shellexperiencehost", "startmenuexperiencehost", "fontdrvhost", "dllhost",
+        "runtimebroker", "sihost", "ctfmon", "taskhostw", "mpdefendercore",
+        "searchapp", "searchprotocolhost", "searchfilterhost", "textinputhost",
+        "applicationframehost", "wmiprvse", "securityhealthservice",
+        "securityhealthsystray", "msmpeng"
+      ],
+      "browserProcesses": ["chrome", "msedge", "firefox", "msedgewebview2"]
+    },
+    "linux": {
+      "systemProcesses": [
+        "systemd", "init", "kthreadd", "sshd", "dbus-daemon", "systemd-resolved",
+        "systemd-journald", "systemd-logind", "networkmanager", "avahi-daemon",
+        "cupsd", "chronyd", "dockerd", "containerd", "rpcbind", "polkitd",
+        "dbus-broker", "systemd-oomd", "systemd-udevd", "gnome-shell",
+        "plasmashell", "pipewire", "wireplumber"
+      ],
+      "browserProcesses": ["firefox", "chrome", "chromium", "google-chrome"]
+    },
+    "macos": {
+      "systemProcesses": [
+        "launchd", "kernel_task", "mdnsresponder", "rapportd", "controlcenter",
+        "sharingd", "configd", "notifyd", "opendirectoryd", "syslogd",
+        "windowserver", "coreaudiod", "nsurlsessiond", "identityservicesd",
+        "cloudd", "com.apple.webkit.networking", "com.apple.webkit.webcontent"
+      ],
+      "browserProcesses": ["safari", "google chrome", "firefox", "microsoft edge"]
+    },
+    "generic": {
+      "systemProcesses": ["system", "systemd", "launchd"],
+      "browserProcesses": ["chrome", "chromium", "firefox", "safari", "msedge"]
+    }
+  }
+}

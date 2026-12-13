@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "profiles": {
+    "windows": {
+      "displayName": "Windows",
+      "ranges": [
+        { "id": 1, "start": 0, "end": 1023, "label": "well-known" },
+        { "id": 2, "start": 1024, "end": 2047, "label": "user-low" },
+        { "id": 3, "start": 2048, "end": 4095, "label": "user" },
+        { "id": 4, "start": 4096, "end": 8191, "label": "applications" },
+        { "id": 5, "start": 8192, "end": 16383, "label": "registered-low" },
+        { "id": 6, "start": 16384, "end": 32767, "label": "registered-mid" },
+        { "id": 7, "start": 32768, "end": 40959, "label": "registered-high" },
+        { "id": 8, "start": 40960, "end": 49151, "label": "registered-tail" },
+        { "id": 9, "start": 49152, "end": 53247, "label": "dynamic-1" },
+        { "id": 10, "start": 53248, "end": 57343, "label": "dynamic-2" },
+        { "id": 11, "start": 57344, "end": 61439, "label": "dynamic-3" },
+        { "id": 12, "start": 61440, "end": 65535, "label": "dynamic-4" }
+      ]
+    },
+    "linux": {
+      "displayName": "Linux",
+      "ranges": [
+        { "id": 1, "start": 0, "end": 1023, "label": "well-known" },
+        { "id": 2, "start": 1024, "end": 2047, "label": "user-low" },
+        { "id": 3, "start": 2048, "end": 4095, "label": "user" },
+        { "id": 4, "start": 4096, "end": 8191, "label": "applications" },
+        { "id": 5, "start": 8192, "end": 12287, "label": "registered-8k" },
+        { "id": 6, "start": 12288, "end": 16383, "label": "registered-12k" },
+        { "id": 7, "start": 16384, "end": 24575, "label": "registered-16k" },
+        { "id": 8, "start": 24576, "end": 32767, "label": "registered-24k" },
+        { "id": 9, "start": 32768, "end": 40959, "label": "ephemeral-1" },
+        { "id": 10, "start": 40960, "end": 49151, "label": "ephemeral-2" },
+        { "id": 11, "start": 49152, "end": 53247, "label": "ephemeral-3" },
+        { "id": 12, "start": 53248, "end": 65535, "label": "ephemeral-4" }
+      ]
+    },
+    "macos": {
+      "displayName": "macOS",
+      "ranges": [
+        { "id": 1, "start": 0, "end": 1023, "label": "well-known" },
+        { "id": 2, "start": 1024, "end": 2047, "label": "user-low" },
+        { "id": 3, "start": 2048, "end": 4095, "label": "user" },
+        { "id": 4, "start": 4096, "end": 8191, "label": "applications" },
+        { "id": 5, "start": 8192, "end": 16383, "label": "registered-low" },
+        { "id": 6, "start": 16384, "end": 32767, "label": "registered-mid" },
+        { "id": 7, "start": 32768, "end": 40959, "label": "registered-high" },
+        { "id": 8, "start": 40960, "end": 49151, "label": "registered-tail" },
+        { "id": 9, "start": 49152, "end": 53247, "label": "dynamic-1" },
+        { "id": 10, "start": 53248, "end": 57343, "label": "dynamic-2" },
+        { "id": 11, "start": 57344, "end": 61439, "label": "dynamic-3" },
+        { "id": 12, "start": 61440, "end": 65535, "label": "dynamic-4" }
+      ]
+    },
+    "generic": {
+      "displayName": "Generic",
+      "ranges": [
+        { "id": 1, "start": 0, "end": 1023, "label": "well-known" },
+        { "id": 2, "start": 1024, "end": 2047, "label": "user-low" },
+        { "id": 3, "start": 2048, "end": 4095, "label": "user" },
+        { "id": 4, "start": 4096, "end": 8191, "label": "applications" },
+        { "id": 5, "start": 8192, "end": 16383, "label": "registered-low" },
+        { "id": 6, "start": 16384, "end": 32767, "label": "registered-mid" },
+        { "id": 7, "start": 32768, "end": 40959, "label": "registered-high" },
+        { "id": 8, "start": 40960, "end": 49151, "label": "registered-tail" },
+        { "id": 9, "start": 49152, "end": 53247, "label": "dynamic-1" },
+        { "id": 10, "start": 53248, "end": 57343, "label": "dynamic-2" },
+        { "id": 11, "start": 57344, "end": 61439, "label": "dynamic-3" },
+        { "id": 12, "start": 61440, "end": 65535, "label": "dynamic-4" }
+      ]
+    }
+  }
+}

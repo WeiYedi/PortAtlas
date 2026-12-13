@@ -1,0 +1,16 @@
+p812
+csshd
+PTCP
+n*:22
+TST=LISTEN
+p4201
+cGoogle Chrome
+PTCP
+n192.168.1.20:54321->203.0.113.10:443
+TST=ESTABLISHED
+PUDP
+n*:5353
+p650
+cmDNSResponder
+PUDP
+n*:5353

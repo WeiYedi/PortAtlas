@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#090e11">
+  <title>Port Atlas · 本机端口态势</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="page-glow page-glow-a" aria-hidden="true"></div>
+  <div class="page-glow page-glow-b" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <header class="topbar">
+      <h1 class="app-title" id="pageTitle">本机端口全景</h1>
+
+      <div class="top-actions">
+        <div class="live-state is-loading" id="liveState" role="status">
+          <span class="live-dot" aria-hidden="true"></span>
+          <span id="liveLabel">正在建立观察</span>
+        </div>
+        <div class="monitor-switch" id="monitorSwitch" data-state="active" role="group" aria-label="观察状态">
+          <span class="monitor-switch-thumb" aria-hidden="true"></span>
+          <button class="monitor-option is-active" type="button" data-monitor-state="active" aria-pressed="true">保持观察</button>
+          <button class="monitor-option" type="button" data-monitor-state="paused" aria-pressed="false">暂停观察</button>
+          <button class="monitor-option" type="button" data-monitor-state="stopped" aria-pressed="false">停止观察</button>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero" aria-labelledby="pageTitle">
+        <p class="hero-meta">
+          <span id="heroMeta">正在读取系统信息…</span>
+        </p>
+
+        <div class="stat-strip" aria-label="端口态势摘要">
+          <article class="stat" data-tone="cyan">
+            <span class="stat-label" data-i18n="activeEndpoints">活动端点</span>
+            <strong class="stat-value" id="endpointCount">—</strong>
+          </article>
+          <article class="stat" data-tone="blue">
+            <span class="stat-label" data-i18n="listeningPortsLabel">监听端口</span>
+            <strong class="stat-value" id="listeningPortsCount">—</strong>
+          </article>
+          <article class="stat" data-tone="green">
+            <span class="stat-label" data-i18n="occupiedPorts">占用端口</span>
+            <strong class="stat-value" id="occupiedPorts">—</strong>
+          </article>
+          <article class="stat" data-tone="violet">
+            <span class="stat-label" data-i18n="establishedConnections">已建立连接</span>
+            <strong class="stat-value" id="establishedCount">—</strong>
+          </article>
+          <article class="stat" data-tone="amber">
+            <span class="stat-label" data-i18n="newConnectionRate">新连接频率</span>
+            <strong class="stat-value"><span id="newRate">—</span><small id="rateUnit">/ 分</small></strong>
+          </article>
+        </div>
+      </section>
+
+      <div class="dashboard-layout">
+        <section class="sector-panel" aria-label="端口区段">
+          <div class="panel-heading panel-toolbar">
+            <div class="state-legend" aria-label="连接状态图例">
+              <span><i class="legend-dot listen"></i><span data-i18n="listening">监听</span></span>
+              <span><i class="legend-dot establish"></i><span data-i18n="connected">连接</span></span>
+              <span><i class="legend-dot udp"></i><span>UDP</span></span>
+            </div>
+          </div>
+
+          <div class="sector-grid" id="sectorGrid" aria-live="polite"></div>
+        </section>
+
+        <aside class="signals-panel" aria-labelledby="signalsHeading">
+          <div class="panel-heading signals-heading">
+            <div>
+              <h2 id="signalsHeading" data-i18n="signals">观察信号</h2>
+            </div>
+            <span class="signal-count" id="signalCount">0</span>
+          </div>
+
+          <section class="threshold-control" aria-labelledby="thresholdLabel">
+            <div class="threshold-copy">
+              <strong id="thresholdLabel" data-i18n="thresholdLabel">观察阈值</strong>
+              <span id="thresholdHint" data-i18n="thresholdBalancedHint">兼顾日常使用中的查准率与召回率。</span>
+            </div>
+            <div class="threshold-switch" id="thresholdSwitch" role="group" aria-label="观察阈值">
+              <button type="button" data-threshold="precision" aria-pressed="false" data-i18n="thresholdPrecision">低噪声</button>
+              <button type="button" class="is-active" data-threshold="balanced" aria-pressed="true" data-i18n="thresholdBalanced">平衡</button>
+              <button type="button" data-threshold="recall" aria-pressed="false" data-i18n="thresholdRecall">高覆盖</button>
+            </div>
+          </section>
+
+          <section class="history-control" aria-labelledby="historyLabel">
+            <div class="history-heading">
+              <div>
+                <strong id="historyLabel" data-i18n="historyLabel">本地端口历史</strong>
+                <span id="historyStatus" data-i18n="historyLoading">正在读取记录状态</span>
+              </div>
+              <span class="history-count" id="historyCount">—</span>
+            </div>
+            <div class="history-path" id="historyPath">—</div>
+            <div class="history-actions">
+              <button id="historyToggle" type="button" data-i18n="historyStop">停止记录</button>
+              <button id="historyReveal" type="button" data-i18n="historyOpenFolder">打开记录目录</button>
+            </div>
+          </section>
+
+          <div class="signal-list" id="signalList" aria-live="polite">
+            <div class="empty-state">
+              <span class="empty-orbit" aria-hidden="true"></span>
+              <strong data-i18n="buildingBaseline">正在建立观察基线</strong>
+              <span data-i18n="buildingBaselineHint">首次采样完成后显示经过筛选的状态变化。</span>
+            </div>
+          </div>
+
+          <div class="exposure-block">
+            <div class="exposure-heading">
+              <div>
+                <h2 data-i18n="exposureOverview">外部监听概况</h2>
+              </div>
+              <span class="exposure-count" id="exposureCount">—</span>
+            </div>
+            <div class="exposure-summary" id="exposureSummary"></div>
+            <div class="exposure-focus" id="exposureFocus"></div>
+          </div>
+
+        </aside>
+      </div>
+    </main>
+  </div>
+
+  <dialog class="detail-dialog" id="detailDialog" aria-labelledby="detailTitle">
+    <div class="dialog-head">
+      <div>
+        <h2 id="detailTitle" data-i18n="portSegment">端口区段</h2>
+        <p id="detailSubtitle"></p>
+      </div>
+      <button class="dialog-close" id="detailClose" type="button" aria-label="关闭端口明细">
+        <span aria-hidden="true"></span>
+      </button>
+    </div>
+
+    <div class="detail-metrics" id="detailMetrics"></div>
+
+    <section class="bucket-signals" id="bucketSignals" hidden>
+      <div class="detail-section-heading">
+        <h3 data-i18n="bucketSignals">本区段观察信号</h3>
+        <span data-i18n="bucketSignalsHint">橙色为留意，红色为高风险</span>
+      </div>
+      <div class="bucket-signal-list" id="bucketSignalList"></div>
+    </section>
+
+    <div class="detail-section-heading table-heading">
+      <h3 data-i18n="allActivePorts">全部活动端口</h3>
+      <p id="detailHint">端口按编号升序排列，可上下滚动查看全部。</p>
+    </div>
+
+    <div class="detail-table-wrap" id="detailTableWrap">
+      <table class="detail-table">
+        <thead>
+          <tr>
+            <th scope="col" data-i18n="port">端口</th>
+            <th scope="col" data-i18n="protocolState">协议 / 状态</th>
+            <th scope="col" data-i18n="applicationProcess">应用 / 进程</th>
+            <th scope="col" class="numeric" data-i18n="endpoints">端点</th>
+            <th scope="col" class="numeric" data-i18n="new60">60 秒新增</th>
+          </tr>
+        </thead>
+        <tbody id="detailRows"></tbody>
+      </table>
+      <div class="detail-empty" id="detailEmpty" data-i18n="noActivePorts" hidden>此区段当前没有活动端点。</div>
+    </div>
+  </dialog>
+
+  <dialog class="detail-dialog signal-dialog" id="signalDialog" aria-labelledby="signalTitle">
+    <div class="dialog-head">
+      <div>
+        <div class="signal-dialog-kicker">
+          <span class="signal-severity" id="signalSeverity">一般观察</span>
+        </div>
+        <h2 id="signalTitle">观察信号</h2>
+        <p id="signalDetail"></p>
+      </div>
+      <button class="dialog-close" id="signalClose" type="button" aria-label="关闭观察信号详情">
+        <span aria-hidden="true"></span>
+      </button>
+    </div>
+
+    <div class="signal-rule-box" id="signalRule"></div>
+
+    <section class="signal-section" aria-labelledby="signalFactsHeading">
+      <div class="signal-section-heading">
+        <h3 id="signalFactsHeading" data-i18n="connectionInfo">连接信息</h3>
+        <span data-i18n="riskHighlightHint">红色背景为需要核对的信息</span>
+      </div>
+      <dl class="signal-facts" id="signalFacts"></dl>
+    </section>
+
+    <section class="signal-section" aria-labelledby="signalEndpointsHeading">
+      <div class="signal-section-heading">
+        <h3 id="signalEndpointsHeading" data-i18n="relatedEndpoints">相关端点</h3>
+        <span id="signalEndpointCount"></span>
+      </div>
+      <div class="signal-endpoints" id="signalEndpoints"></div>
+    </section>
+
+    <div class="dialog-actions">
+      <button class="dialog-secondary" id="signalBucketButton" type="button" data-i18n="viewSegment">查看所属区段</button>
+    </div>
+  </dialog>
+
+  <dialog class="detail-dialog exposure-dialog" id="exposureDialog" aria-labelledby="exposureDialogTitle">
+    <div class="dialog-head">
+      <div>
+        <span class="exposure-dialog-kind" id="exposureDialogKind">系统服务</span>
+        <h2 id="exposureDialogTitle">外部监听明细</h2>
+        <p id="exposureDialogSummary"></p>
+      </div>
+      <button class="dialog-close" id="exposureDialogClose" type="button" aria-label="关闭外部监听明细">
+        <span aria-hidden="true"></span>
+      </button>
+    </div>
+
+    <div class="exposure-dialog-note" id="exposureDialogNote"></div>
+    <div class="exposure-detail-list" id="exposureDialogList"></div>
+  </dialog>
+
+  <script src="/app.js"></script>
+</body>
+</html>
