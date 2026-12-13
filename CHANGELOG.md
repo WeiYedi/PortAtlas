@@ -22,7 +22,8 @@ All notable changes to this project are documented here.
 - Application confidence and identity source are exposed in signal details.
 - Local listener-port history with application, address, first/last observation and usage counters.
 - History-driven attention for new applications, unknown applications and previously unseen app ports.
-- Dashboard controls to stop history recording, open the data folder and rebuild history from zero.
+- Observe, pause and clear controls now govern sampling and history together.
+- Clear observation resets the observer and history file; the folder shortcut remains in the top-right toolbar.
 - UI automation uses isolated system-temporary Chrome profiles, rejects project-local screenshot
   output, and removes all generated profiles after each run.
 - Removed committed and generated screenshots from the repository.

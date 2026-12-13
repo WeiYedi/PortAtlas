@@ -25,8 +25,9 @@
           <span class="monitor-switch-thumb" aria-hidden="true"></span>
           <button class="monitor-option is-active" type="button" data-monitor-state="active" aria-pressed="true">保持观察</button>
           <button class="monitor-option" type="button" data-monitor-state="paused" aria-pressed="false">暂停观察</button>
-          <button class="monitor-option" type="button" data-monitor-state="stopped" aria-pressed="false">停止观察</button>
+          <button class="monitor-option" type="button" data-monitor-state="stopped" aria-pressed="false">清除观察</button>
         </div>
+        <button class="utility-button history-folder-button" id="historyReveal" type="button" data-i18n="historyOpenFolder">打开记录目录</button>
       </div>
     </header>
 
@@ -93,21 +94,6 @@
             </div>
           </section>
 
-          <section class="history-control" aria-labelledby="historyLabel">
-            <div class="history-heading">
-              <div>
-                <strong id="historyLabel" data-i18n="historyLabel">本地端口历史</strong>
-                <span id="historyStatus" data-i18n="historyLoading">正在读取记录状态</span>
-              </div>
-              <span class="history-count" id="historyCount">—</span>
-            </div>
-            <div class="history-path" id="historyPath">—</div>
-            <div class="history-actions">
-              <button id="historyToggle" type="button" data-i18n="historyStop">停止记录</button>
-              <button id="historyReveal" type="button" data-i18n="historyOpenFolder">打开记录目录</button>
-            </div>
-          </section>
-
           <div class="signal-list" id="signalList" aria-live="polite">
             <div class="empty-state">
               <span class="empty-orbit" aria-hidden="true"></span>
@@ -126,6 +112,17 @@
             <div class="exposure-summary" id="exposureSummary"></div>
             <div class="exposure-focus" id="exposureFocus"></div>
           </div>
+
+          <section class="history-control" aria-labelledby="historyLabel">
+            <div class="history-heading">
+              <div>
+                <h2 id="historyLabel" data-i18n="historyLabel">本地端口历史</h2>
+                <span id="historyStatus" data-i18n="historyLoading">正在读取记录状态</span>
+              </div>
+              <span class="history-count" id="historyCount">—</span>
+            </div>
+            <div class="history-path" id="historyPath">—</div>
+          </section>
 
         </aside>
       </div>

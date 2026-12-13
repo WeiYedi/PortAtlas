@@ -1045,14 +1045,9 @@ a:focus-visible {
 }
 
 .history-control {
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-  margin-bottom: 12px;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: rgba(255, 255, 255, 0.014);
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
 }
 
 .history-heading {
@@ -1068,9 +1063,10 @@ a:focus-visible {
   gap: 3px;
 }
 
-.history-heading strong {
-  font-size: 12px;
-  font-weight: 600;
+.history-heading h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 520;
 }
 
 .history-heading span:not(.history-count) {
@@ -1087,38 +1083,12 @@ a:focus-visible {
 }
 
 .history-path {
+  margin-top: 10px;
   overflow-wrap: anywhere;
   color: var(--text-soft);
   font-family: var(--font-mono);
   font-size: 10px;
   line-height: 1.45;
-}
-
-.history-actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-}
-
-.history-actions button {
-  min-height: 30px;
-  padding: 0 8px;
-  color: var(--text-dim);
-  border: 1px solid var(--line-strong);
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.025);
-  cursor: pointer;
-  font-size: 11px;
-}
-
-.history-actions button:hover {
-  color: var(--text);
-  border-color: rgba(97, 215, 231, 0.25);
-}
-
-.history-actions button:disabled {
-  cursor: progress;
-  opacity: 0.6;
 }
 
 .signal-count,

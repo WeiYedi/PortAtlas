@@ -1,5 +1,16 @@
 Set-StrictMode -Version 2.0
 
+function Get-PortAtlasHistoryPaths {
+    param([string]$ProjectRoot)
+
+    $root = [IO.Path]::GetFullPath($ProjectRoot)
+    $folder = [IO.Path]::GetFullPath((Join-Path $root 'runtime-data'))
+    return [pscustomobject]@{
+        Folder = $folder
+        File = [IO.Path]::GetFullPath((Join-Path $folder 'application-port-history.json'))
+    }
+}
+
 function Get-HistoryPropertyValue {
     param(
         [object]$Object,
@@ -306,6 +317,7 @@ function Add-ApplicationPortObservation {
 }
 
 Export-ModuleMember -Function @(
+    'Get-PortAtlasHistoryPaths',
     'New-PortAtlasHistory',
     'Read-PortAtlasHistory',
     'Write-PortAtlasHistory',

@@ -28,8 +28,9 @@ Import-Module (Join-Path $appRoot 'PortAtlas.Rules.psm1') -Force
 Import-Module (Join-Path $appRoot 'PortAtlas.History.psm1') -Force
 $script:platformKey = Get-PortAtlasPlatform
 $configRoot = Join-Path $projectRoot 'config'
-$historyRoot = Join-Path $projectRoot 'runtime-data'
-$historyFile = Join-Path $historyRoot 'application-port-history.json'
+$historyPaths = PortAtlas.History\Get-PortAtlasHistoryPaths -ProjectRoot $projectRoot
+$historyRoot = $historyPaths.Folder
+$historyFile = $historyPaths.File
 $portProfiles = Get-Content (Join-Path $configRoot 'port-profiles.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $signalRules = Get-Content (Join-Path $configRoot 'signal-rules.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $script:knownServices = Get-Content (Join-Path $configRoot 'known-services.json') -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -815,6 +816,15 @@ function Set-ApplicationHistoryEnabled {
 
     $script:historyFeatureEnabled = $false
     $script:applicationHistory.enabled = $false
+    $script:historyDirty = $true
+    $script:listenerNoveltyEvents.Clear()
+    Save-ApplicationHistory
+    $script:cachedSnapshotBody = $null
+}
+
+function Reset-ApplicationHistory {
+    $script:applicationHistory = PortAtlas.History\New-PortAtlasHistory `
+        -Enabled $script:historyFeatureEnabled
     $script:historyDirty = $true
     $script:listenerNoveltyEvents.Clear()
     Save-ApplicationHistory
@@ -2026,18 +2036,23 @@ try {
                         Write-HttpResponse -Stream $stream -StatusCode 405 -Reason 'Method Not Allowed' -ContentType 'application/json; charset=utf-8' -Body $body
                         continue
                     }
-                    $historyEnabledValue = ''
-                    if ($targetUri.Query -match '(?:^|[?&])enabled=(true|false)(?:&|$)') {
-                        $historyEnabledValue = $Matches[1].ToLowerInvariant()
+                    if ($targetUri.Query -match '(?:^|[?&])reset=true(?:&|$)') {
+                        Reset-ApplicationHistory
                     }
-                    if ($historyEnabledValue -notin @('true', 'false')) {
-                        $body = [System.Text.Encoding]::UTF8.GetBytes(
-                            '{"ok":false,"error":"Invalid history setting"}'
-                        )
-                        Write-HttpResponse -Stream $stream -StatusCode 400 -Reason 'Bad Request' -ContentType 'application/json; charset=utf-8' -Body $body
-                        continue
+                    else {
+                        $historyEnabledValue = ''
+                        if ($targetUri.Query -match '(?:^|[?&])enabled=(true|false)(?:&|$)') {
+                            $historyEnabledValue = $Matches[1].ToLowerInvariant()
+                        }
+                        if ($historyEnabledValue -notin @('true', 'false')) {
+                            $body = [System.Text.Encoding]::UTF8.GetBytes(
+                                '{"ok":false,"error":"Invalid history setting"}'
+                            )
+                            Write-HttpResponse -Stream $stream -StatusCode 400 -Reason 'Bad Request' -ContentType 'application/json; charset=utf-8' -Body $body
+                            continue
+                        }
+                        Set-ApplicationHistoryEnabled -Enabled ($historyEnabledValue -eq 'true')
                     }
-                    Set-ApplicationHistoryEnabled -Enabled ($historyEnabledValue -eq 'true')
                     $historyResponse = [pscustomobject]@{
                         ok = $true
                         enabled = $script:historyFeatureEnabled

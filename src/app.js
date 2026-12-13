@@ -40,11 +40,10 @@ const translations = {
     historyLoading: '正在读取记录状态',
     historyEnabled: '正在记录应用与监听端口的使用历史',
     historyDisabled: '已停止记录，现有文件不会继续更新',
-    historyStop: '停止记录',
-    historyStart: '重新启用',
+    historyPaused: '观察已暂停，端口历史保持不变',
+    historyCleared: '观察已清除，端口历史为空',
     historyOpenFolder: '打开记录目录',
     historyApplications: '{apps} 个应用 · {ports} 个端口记录',
-    historyToggleFailed: '无法切换端口历史记录状态。',
     historyRevealFailed: '无法打开端口历史目录。',
     filterRules: '观察信号如何筛选',
     filterRulesText: '信号按应用身份、绑定范围、端口语义、进程类别和历史变化综合评分；切换阈值不会丢失已观察到的候选。',
@@ -69,7 +68,7 @@ const translations = {
     noSignals: '当前没有需要显示的状态变化',
     noSignalsHint: '系统会持续检查新增外部监听和显著连接增长。',
     pausedEmptyHint: '观察已暂停，当前结果保持不变。选择“保持观察”即可继续。',
-    stoppedEmptyHint: '观察已停止。选择“保持观察”可开始新的观察会话。',
+    stoppedEmptyHint: '观察与端口历史已清除。选择“保持观察”可重新建立基线。',
     useLight: '浅色',
     useDark: '深色',
     switchTheme: '切换明暗主题',
@@ -79,7 +78,7 @@ const translations = {
     establishing: '正在建立观察',
     disconnected: '连接中断，正在重试',
     paused: '观察已暂停',
-    stopped: '观察已停止',
+    stopped: '观察已清除',
     pause: '暂停观察',
     resume: '继续观察',
     listeningPorts: '{count} 个监听端口',
@@ -222,11 +221,10 @@ const translations = {
     historyLoading: 'Reading recording status',
     historyEnabled: 'Recording application and listening-port usage',
     historyDisabled: 'Recording stopped; the existing file will not be updated',
-    historyStop: 'Stop recording',
-    historyStart: 'Enable again',
+    historyPaused: 'Observation paused; port history is unchanged',
+    historyCleared: 'Observation cleared; port history is empty',
     historyOpenFolder: 'Open folder',
     historyApplications: '{apps} applications · {ports} port records',
-    historyToggleFailed: 'Could not change port-history recording state.',
     historyRevealFailed: 'Could not open the port-history folder.',
     filterRules: 'How watch signals are filtered',
     filterRulesText: 'Signals are scored from identity, exposure, port semantics, process class, and history. Switching thresholds does not discard observed candidates.',
@@ -251,7 +249,7 @@ const translations = {
     noSignals: 'No state changes need attention',
     noSignalsHint: 'The monitor continues checking new external listeners and significant growth.',
     pausedEmptyHint: 'Observation is paused. Select Keep observing to continue.',
-    stoppedEmptyHint: 'Observation is stopped. Select Keep observing to start a new session.',
+    stoppedEmptyHint: 'Observation data and port history were cleared. Select Keep observing to rebuild the baseline.',
     useLight: 'Light',
     useDark: 'Dark',
     switchTheme: 'Toggle theme',
@@ -261,7 +259,7 @@ const translations = {
     establishing: 'Starting monitor',
     disconnected: 'Disconnected · retrying',
     paused: 'Monitoring paused',
-    stopped: 'Monitoring stopped',
+    stopped: 'Observation cleared',
     pause: 'Pause',
     resume: 'Resume',
     listeningPorts: '{count} listening',
@@ -435,6 +433,8 @@ let requestInFlight = false;
 let currentRequestController = null;
 let sessionResetRequired = false;
 let sessionResetPromise = null;
+let historyResetRequired = false;
+let historyResetPromise = null;
 let selectedThreshold = 'balanced';
 let thresholdRequestInFlight = false;
 let historyEnabled = true;
@@ -459,7 +459,6 @@ const elements = {
   historyStatus: document.getElementById('historyStatus'),
   historyCount: document.getElementById('historyCount'),
   historyPath: document.getElementById('historyPath'),
-  historyToggle: document.getElementById('historyToggle'),
   historyReveal: document.getElementById('historyReveal'),
   signalList: document.getElementById('signalList'),
   exposureCount: document.getElementById('exposureCount'),
@@ -827,64 +826,19 @@ function applyHistoryState(summary) {
   }
   currentHistorySummary = summary;
   historyEnabled = Boolean(summary.historyEnabled);
-  elements.historyStatus.textContent = t(
-    historyEnabled ? 'historyEnabled' : 'historyDisabled'
-  );
+  const statusKey = monitorState === 'stopped'
+    ? 'historyCleared'
+    : monitorState === 'paused'
+      ? 'historyPaused'
+      : historyEnabled
+        ? 'historyEnabled'
+        : 'historyDisabled';
+  elements.historyStatus.textContent = t(statusKey);
   elements.historyCount.textContent = t('historyApplications', {
     apps: formatNumber(summary.historyApplicationCount || 0),
     ports: formatNumber(summary.historyPortCount || 0)
   });
   elements.historyPath.textContent = summary.historyFile || summary.historyFolder || '—';
-  elements.historyToggle.textContent = t(historyEnabled ? 'historyStop' : 'historyStart');
-  elements.historyToggle.dataset.enabled = String(historyEnabled);
-}
-
-async function setHistoryEnabled(enabled) {
-  if (historyRequestInFlight || enabled === historyEnabled) {
-    return;
-  }
-  const previousEnabled = historyEnabled;
-  historyRequestInFlight = true;
-  historyEnabled = enabled;
-  elements.historyToggle.disabled = true;
-  elements.historyStatus.textContent = t(enabled ? 'historyEnabled' : 'historyDisabled');
-  elements.historyToggle.textContent = t(enabled ? 'historyStop' : 'historyStart');
-  try {
-    const response = await fetch(`/api/history?enabled=${enabled ? 'true' : 'false'}`, {
-      method: 'POST',
-      cache: 'no-store'
-    });
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}`);
-    }
-    const result = await response.json();
-    if (!result.ok) {
-      throw new Error(result.error || 'History update failed');
-    }
-    historyEnabled = Boolean(result.enabled);
-    if (currentHistorySummary) {
-      currentHistorySummary = {
-        ...currentHistorySummary,
-        historyEnabled,
-        historyApplicationCount: result.applicationCount,
-        historyPortCount: historyEnabled ? 0 : currentHistorySummary.historyPortCount,
-        historyFile: result.file,
-        historyFolder: result.folder
-      };
-      applyHistoryState(currentHistorySummary);
-    }
-    scheduleNextPoll(0);
-  }
-  catch (error) {
-    console.error(error);
-    historyEnabled = previousEnabled;
-    elements.historyStatus.textContent = t('historyToggleFailed');
-    elements.historyToggle.textContent = t(previousEnabled ? 'historyStop' : 'historyStart');
-  }
-  finally {
-    historyRequestInFlight = false;
-    elements.historyToggle.disabled = false;
-  }
 }
 
 async function revealHistoryFolder() {
@@ -1535,6 +1489,38 @@ function requestSessionReset() {
   return resetPromise;
 }
 
+function requestHistoryReset() {
+  if (historyResetPromise) {
+    return historyResetPromise;
+  }
+
+  const resetPromise = fetch('/api/history?reset=true', {
+    method: 'POST',
+    cache: 'no-store'
+  })
+    .then((response) => {
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      return response.json();
+    })
+    .then((result) => {
+      if (!result.ok) {
+        throw new Error(result.error || 'History reset failed');
+      }
+      historyResetRequired = false;
+      historyEnabled = Boolean(result.enabled);
+    })
+    .finally(() => {
+      if (historyResetPromise === resetPromise) {
+        historyResetPromise = null;
+      }
+    });
+
+  historyResetPromise = resetPromise;
+  return resetPromise;
+}
+
 async function pollSnapshot() {
   if (monitorState !== 'active' || requestInFlight) {
     return;
@@ -1578,6 +1564,72 @@ async function pollSnapshot() {
   }
 }
 
+function clearObservationView() {
+  snapshot = null;
+  selectedBucketId = null;
+  selectedSignalId = null;
+  selectedExposureCategory = null;
+  if (elements.detailDialog.open) {
+    elements.detailDialog.close();
+  }
+  if (elements.signalDialog.open) {
+    elements.signalDialog.close();
+  }
+  if (elements.exposureDialog.open) {
+    elements.exposureDialog.close();
+  }
+
+  elements.endpointCount.textContent = '—';
+  elements.listeningPortsCount.textContent = '—';
+  elements.occupiedPorts.textContent = '—';
+  elements.establishedCount.textContent = '—';
+  elements.newRate.textContent = '—';
+  elements.signalCount.textContent = '0';
+  elements.exposureCount.textContent = '—';
+  elements.exposureSummary.replaceChildren();
+  elements.exposureFocus.replaceChildren();
+  elements.heroMeta.textContent = t('stoppedEmptyHint');
+
+  cardElements.forEach((card) => {
+    card.classList.add('is-loading');
+    card.classList.remove('is-idle');
+    card.dataset.severity = 'normal';
+    card.style.setProperty('--load', '0');
+    card.style.setProperty('--coverage', '0');
+    card.querySelector('.occupied-value').textContent = '—';
+    card.querySelector('.coverage span').textContent = '0%';
+    card.querySelectorAll('.state-chip').forEach((chip) => {
+      chip.hidden = true;
+    });
+    card.querySelector('.sector-foot strong').textContent = '—';
+    card.querySelector('.sector-foot .rate').textContent = `— ${t('rateUnit')}`;
+    card.querySelectorAll('.spark-bar').forEach((bar) => {
+      bar.style.setProperty('--spark', '0');
+    });
+  });
+
+  elements.signalList.replaceChildren();
+  const empty = document.createElement('div');
+  empty.className = 'empty-state';
+  const orbit = document.createElement('span');
+  orbit.className = 'empty-orbit';
+  orbit.setAttribute('aria-hidden', 'true');
+  const title = document.createElement('strong');
+  const hint = document.createElement('span');
+  empty.append(orbit, title, hint);
+  elements.signalList.appendChild(empty);
+  applyEmptySignalState(empty);
+
+  if (currentHistorySummary) {
+    currentHistorySummary = {
+      ...currentHistorySummary,
+      historyApplicationCount: 0,
+      historyPortCount: 0
+    };
+    applyHistoryState(currentHistorySummary);
+  }
+}
+
 async function setMonitorState(nextState) {
   if (!['active', 'paused', 'stopped'].includes(nextState)) {
     return;
@@ -1586,7 +1638,7 @@ async function setMonitorState(nextState) {
     const shouldRetrySessionReset = (
       nextState === 'active' &&
       currentLiveMode === 'error' &&
-      sessionResetRequired
+      (sessionResetRequired || historyResetRequired)
     );
     if (!shouldRetrySessionReset) {
       return;
@@ -1614,9 +1666,16 @@ async function setMonitorState(nextState) {
   }
 
   if (nextState === 'active') {
-    if (sessionResetRequired) {
+    if (sessionResetRequired || historyResetRequired) {
       try {
-        await requestSessionReset();
+        const resets = [];
+        if (sessionResetRequired) {
+          resets.push(requestSessionReset());
+        }
+        if (historyResetRequired) {
+          resets.push(requestHistoryReset());
+        }
+        await Promise.all(resets);
       }
       catch (error) {
         console.error(error);
@@ -1639,7 +1698,12 @@ async function setMonitorState(nextState) {
   else {
     setLiveState('stopped', 'stopped');
     sessionResetRequired = true;
+    historyResetRequired = true;
+    clearObservationView();
     requestSessionReset().catch((error) => {
+      console.error(error);
+    });
+    requestHistoryReset().catch((error) => {
       console.error(error);
     });
   }
@@ -1655,10 +1719,6 @@ elements.thresholdSwitch.querySelectorAll('[data-threshold]').forEach((button) =
   button.addEventListener('click', () => {
     setObservationThreshold(button.dataset.threshold);
   });
-});
-
-elements.historyToggle.addEventListener('click', () => {
-  setHistoryEnabled(!historyEnabled);
 });
 
 elements.historyReveal.addEventListener('click', () => {

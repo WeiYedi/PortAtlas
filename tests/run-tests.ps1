@@ -320,6 +320,13 @@ Assert-True (
 $historyTestRoot = Join-Path ([IO.Path]::GetTempPath()) ('port-atlas-history-' + [Guid]::NewGuid().ToString('N'))
 $historyTestFile = Join-Path $historyTestRoot 'application-port-history.json'
 try {
+    $pathA = Get-PortAtlasHistoryPaths -ProjectRoot (Join-Path ([IO.Path]::GetTempPath()) 'port-atlas-location-a')
+    $pathB = Get-PortAtlasHistoryPaths -ProjectRoot (Join-Path ([IO.Path]::GetTempPath()) 'port-atlas-location-b')
+    Assert-True (
+        $pathA.Folder -ne $pathB.Folder -and
+        $pathA.File -ne $pathB.File -and
+        $pathA.File.StartsWith($pathA.Folder, [StringComparison]::OrdinalIgnoreCase)
+    ) 'Port-history paths must follow the current project root'
     $history = New-PortAtlasHistory -Enabled $true
     $historyProcess = [pscustomobject]@{
         Application = 'History Test App'

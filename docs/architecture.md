@@ -68,6 +68,10 @@ changing thresholds does not require rebuilding the observation session.
 and executable-path hash. The file contains local listener metadata only. Writes are throttled outside
 significant new-application/new-port events.
 
+The absolute folder and file paths are derived from the current project root on every server start.
+Moving the project therefore moves the runtime data path with it. Clearing observation resets both the
+in-memory observer and the history file; resuming starts a new baseline.
+
 ## Extending a platform
 
 1. Add a profile to all files in `config/`.

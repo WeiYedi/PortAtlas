@@ -15,7 +15,9 @@ with reproducible quality checks.
 - Dashboard controls for switching observation thresholds without resetting the session.
 - Local listener-port history with application, address, first/last observation and usage counters.
 - History-based attention for new applications, unknown applications and previously unseen app ports.
-- Dashboard controls to stop recording, open the data folder and rebuild history from zero.
+- Observe, pause and clear controls govern sampling and history together.
+- Clear observation resets the current view, observer baseline and history file.
+- The data-folder shortcut is available in the top-right toolbar.
 
 ## Application identity
 
