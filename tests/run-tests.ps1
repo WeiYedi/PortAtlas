@@ -307,13 +307,13 @@ $missingIdentity = Resolve-ApplicationIdentity `
     -Aliases $aliases
 Assert-True ($missingIdentity.Name -eq '未知应用' -and $missingIdentity.Confidence -eq 'none') 'Placeholder PIDs must remain unknown'
 $sourcedAliasIdentity = Resolve-ApplicationIdentity `
-    -ProcessName 'btm' `
+    -ProcessName 'brave' `
     -Description '' `
     -ProductName '' `
     -CompanyName '' `
     -Aliases $aliases
 Assert-True (
-    $sourcedAliasIdentity.Name -eq 'Bottom' -and
+    $sourcedAliasIdentity.Name -eq 'Brave Browser' -and
     $sourcedAliasIdentity.Source -eq 'alias'
 ) 'Expanded catalog alias lookup failed'
 
